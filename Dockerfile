@@ -14,3 +14,7 @@ EXPOSE 8080
 
 # --reload restartuje serwer po każdej zmianie w kodzie
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080", "--reload"]
+
+
+
+# DUPA UDPA
