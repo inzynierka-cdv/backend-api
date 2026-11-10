@@ -4,7 +4,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.users.router import router as users_router
 
+from app.companies.router import router as companies_router
+
+
 app = FastAPI(title=settings.app_name)
+
+app.include_router(companies_router)
 
 app.add_middleware(
     CORSMiddleware,
