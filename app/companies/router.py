@@ -5,15 +5,12 @@ from app.companies.exceptions import CompanyNotFound, InvalidIdentifier, Registr
 from app.companies.schemas import CompanyLookupResponse
 from app.companies.service import CompanyLookupService
 
-# UWAGA: dopasuj import do swojego kodu. Chodzi o dependency zwracajace
-# zalogowanego uzytkownika (sprawdz app/users/dependencies.py).
 from app.users.dependencies import get_current_user
 
 router = APIRouter(prefix="/companies", tags=["Companies"])
 
 
 def _error(status_code: int, code: str, message: str) -> HTTPException:
-    # front mapuje pole "code" na wlasny, polski komunikat
     return HTTPException(status_code=status_code, detail={"code": code, "message": message})
 
 

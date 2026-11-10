@@ -1,10 +1,3 @@
-"""Czyste funkcje zamieniajace odpowiedzi rejestrow na wspolny, plaski format.
-
-Nie importuja zadnych bibliotek zewnetrznych, wiec latwo je testowac.
-Celowo NIE przekazujemy pol osobowych (PESEL, reprezentanci, wspolnicy).
-"""
-
-
 def _dig(data, *path, default=None):
     for key in path:
         if not isinstance(data, dict):
@@ -13,6 +6,13 @@ def _dig(data, *path, default=None):
         if data is None:
             return default
     return data
+
+
+def _normalize_voivodeship(value) -> str | None:
+    """KRS zwraca wielkimi literami (np. MAZOWIECKIE), zwracamy male litery."""
+    if not isinstance(value, str):
+        return None
+    return value.strip().lower() or None
 
 
 def _format_address(street, house, apartment, postal_code, city) -> str | None:
@@ -73,6 +73,10 @@ def map_krs_extract(extract: dict) -> dict:
     postal_code = address.get("kodPocztowy")
     city = address.get("miejscowosc")
 
+    # wojewodztwo jest w danych siedziby, a nie w samym adresie
+    seat = _dig(dzial1, "siedzibaIAdres", "siedziba", default={})
+    voivodeship = _normalize_voivodeship(seat.get("wojewodztwo") if isinstance(seat, dict) else None)
+
     return {
         "name": _dig(dzial1, "danePodmiotu", "nazwa"),
         "legal_form": _dig(dzial1, "danePodmiotu", "formaPrawna"),
@@ -84,6 +88,7 @@ def map_krs_extract(extract: dict) -> dict:
             "apartment_number": apartment,
             "postal_code": postal_code,
             "city": city,
+            "voivodeship": voivodeship,
             "formatted": _format_address(street, house, apartment, postal_code, city),
         },
         "pkd": _map_pkd(extract),

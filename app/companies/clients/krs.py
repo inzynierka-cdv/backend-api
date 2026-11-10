@@ -21,7 +21,6 @@ class KrsClient:
 
         try:
             async with httpx.AsyncClient(timeout=self._timeout) as client:
-                # P = przedsiebiorcy, S = stowarzyszenia i fundacje
                 for register in ("P", "S"):
                     response = await client.get(
                         url, params={"rejestr": register, "format": "json"}

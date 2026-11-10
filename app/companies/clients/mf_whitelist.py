@@ -8,8 +8,6 @@ from app.companies.exceptions import RegistryUnavailable
 # srodowisko testowe MF: https://wl-test.mf.gov.pl
 MF_BASE_URL = os.getenv("MF_WL_BASE_URL", "https://wl-api.mf.gov.pl")
 
-# Oficjalny limit to 100 zapytan search dziennie z jednego IP, a po jego
-# przekroczeniu IP jest blokowane do polnocy. Zostawiamy zapas.
 DAILY_LIMIT = 90
 
 
@@ -52,7 +50,6 @@ class WhitelistClient:
         if not self._budget.take():
             raise RegistryUnavailable("mf_whitelist", "daily request budget exhausted")
 
-        # data w UTC nigdy nie wyprzedza daty w Polsce, wiec nie wypadnie w przyszlosci
         date_param = datetime.now(timezone.utc).date().isoformat()
         url = f"{self._base_url}/api/search/{kind}/{value}"
 

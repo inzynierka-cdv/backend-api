@@ -9,6 +9,7 @@ class Address(BaseModel):
     apartment_number: str | None = None
     postal_code: str | None = None
     city: str | None = None
+    voivodeship: str | None = None
     formatted: str | None = None
 
 

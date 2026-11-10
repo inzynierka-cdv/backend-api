@@ -49,7 +49,6 @@ class CompanyLookupService:
             fetched_at=datetime.now(timezone.utc),
         )
 
-        # niepelnych danych (blad KRS) nie zapisujemy w cache
         if not krs_failed:
             self._cache.set(cache_key, result)
         return result

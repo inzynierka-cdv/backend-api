@@ -15,7 +15,6 @@ def is_valid_nip(value: str) -> bool:
     if not re.fullmatch(r"[0-9]{10}", value):
         return False
     check = _weighted_sum_mod_11(value[:9], _NIP_WEIGHTS)
-    # reszta 10 oznacza, ze taki NIP nie istnieje
     return check != 10 and check == int(value[9])
 
 
