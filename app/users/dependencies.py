@@ -8,6 +8,8 @@ from app.users.models import User
 from app.users.repository import InMemoryTokenDenylist, InMemoryUserRepository
 from app.users.service import AuthService
 
+from app.core.google import verify_google_id_token
+
 _repo = InMemoryUserRepository()
 _denylist = InMemoryTokenDenylist()
 _service = AuthService(_repo)
@@ -46,3 +48,5 @@ def get_current_user(
     if user is None:
         raise unauthorized
     return user
+def get_google_verifier():
+    return verify_google_id_token

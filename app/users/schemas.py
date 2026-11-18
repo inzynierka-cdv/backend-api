@@ -23,3 +23,6 @@ class UserResponse(BaseModel):
     email: EmailStr
     role: Role
     created_at: datetime
+
+class GoogleLogin(BaseModel):
+    id_token: str = Field(min_length=1)
