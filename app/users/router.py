@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 
 from app.core.config import settings
 from app.core.google import (
@@ -14,6 +14,7 @@ from app.users.dependencies import (
     get_current_user,
     get_denylist,
     get_google_verifier,
+    get_token,
 )
 from app.users.exceptions import (
     EmailAlreadyExists,
@@ -22,21 +23,33 @@ from app.users.exceptions import (
 )
 from app.users.models import User
 from app.users.repository import InMemoryTokenDenylist
-from app.users.schemas import GoogleLogin, UserLogin, UserRegister, UserResponse
+from app.users.schemas import (
+    GoogleLogin,
+    LoginResponse,
+    UserLogin,
+    UserRegister,
+    UserResponse,
+)
 from app.users.service import AuthService
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
 
-def _set_session_cookie(response: Response, user: User) -> None:
+def _start_session(response: Response, user: User) -> LoginResponse:
     token = create_access_token(user.id, user.role.value)
+    ttl_seconds = int(settings.access_token_ttl.total_seconds())
     response.set_cookie(
         settings.cookie_name,
         token,
         httponly=True,
         secure=settings.cookie_secure,
         samesite="lax",
-        max_age=int(settings.access_token_ttl.total_seconds()),
+        max_age=ttl_seconds,
+    )
+    return LoginResponse(
+        **UserResponse.model_validate(user).model_dump(),
+        access_token=token,
+        expires_in=ttl_seconds,
     )
 
 
@@ -54,7 +67,7 @@ def register_user(
         )
 
 
-@router.post("/login", response_model=UserResponse)
+@router.post("/login", response_model=LoginResponse)
 def login_user(
     data: UserLogin,
     response: Response,
@@ -64,11 +77,10 @@ def login_user(
     if user is None:
         raise HTTPException(status_code=401, detail="Nieprawidłowy email lub hasło")
 
-    _set_session_cookie(response, user)
-    return user
+    return _start_session(response, user)
 
 
-@router.post("/google", response_model=UserResponse)
+@router.post("/google", response_model=LoginResponse)
 def login_with_google(
     data: GoogleLogin,
     response: Response,
@@ -93,14 +105,13 @@ def login_with_google(
     except GoogleAccountConflict:
         raise HTTPException(status_code=409, detail={"code": "google_account_conflict"})
 
-    _set_session_cookie(response, user)
-    return user
+    return _start_session(response, user)
 
 
 @router.post("/logout", status_code=204)
 def logout_user(
     response: Response,
-    access_token: str | None = Cookie(default=None, alias=settings.cookie_name),
+    access_token: str | None = Depends(get_token),
     denylist: InMemoryTokenDenylist = Depends(get_denylist),
 ):
     if access_token:
@@ -109,7 +120,7 @@ def logout_user(
             expires_at = datetime.fromtimestamp(claims["exp"], tz=timezone.utc)
             denylist.revoke(claims["jti"], expires_at)
         except InvalidToken:
-            pass  
+            pass  # token i tak nieważny, wystarczy usunąć cookie
     response.delete_cookie(settings.cookie_name)
 
 

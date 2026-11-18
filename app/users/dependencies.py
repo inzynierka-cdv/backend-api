@@ -1,18 +1,20 @@
 from uuid import UUID
 
 from fastapi import Cookie, Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.config import settings
+from app.core.google import verify_google_id_token
 from app.core.security import InvalidToken, decode_access_token
 from app.users.models import User
 from app.users.repository import InMemoryTokenDenylist, InMemoryUserRepository
 from app.users.service import AuthService
 
-from app.core.google import verify_google_id_token
-
 _repo = InMemoryUserRepository()
 _denylist = InMemoryTokenDenylist()
 _service = AuthService(_repo)
+
+bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def get_repo() -> InMemoryUserRepository:
@@ -27,8 +29,22 @@ def get_denylist() -> InMemoryTokenDenylist:
     return _denylist
 
 
+def get_google_verifier():
+    return verify_google_id_token
+
+
+def get_token(
+    bearer: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    cookie_token: str | None = Cookie(default=None, alias=settings.cookie_name),
+) -> str | None:
+    """Token z naglowka Authorization: Bearer ma pierwszenstwo przed cookie."""
+    if bearer is not None:
+        return bearer.credentials
+    return cookie_token
+
+
 def get_current_user(
-    access_token: str | None = Cookie(default=None, alias=settings.cookie_name),
+    access_token: str | None = Depends(get_token),
     denylist: InMemoryTokenDenylist = Depends(get_denylist),
     repo: InMemoryUserRepository = Depends(get_repo),
 ) -> User:
@@ -48,5 +64,3 @@ def get_current_user(
     if user is None:
         raise unauthorized
     return user
-def get_google_verifier():
-    return verify_google_id_token
