@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     # w dev, gdy JWT_SECRET nie jest ustawiony, losujemy klucz przy starcie
     # (tokeny przestaja wtedy dzialac po restarcie, tak samo jak dane w pamieci)
     jwt_secret: str = Field(default_factory=lambda: secrets.token_urlsafe(32))
+    google_client_id: str = ""
     jwt_algorithm: str = "HS256"
     access_token_ttl_minutes: int = 30
 

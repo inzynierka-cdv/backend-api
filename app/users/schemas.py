@@ -23,3 +23,13 @@ class UserResponse(BaseModel):
     email: EmailStr
     role: Role
     created_at: datetime
+
+
+class GoogleLogin(BaseModel):
+    id_token: str = Field(min_length=1)
+
+
+class LoginResponse(UserResponse):
+    access_token: str
+    token_type: str = "bearer"
+    expires_in: int
