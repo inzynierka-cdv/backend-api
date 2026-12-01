@@ -1,0 +1,45 @@
+import secrets
+from datetime import timedelta
+from functools import lru_cache
+from typing import Annotated
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    app_name: str = "My API"
+
+    allowed_origins: Annotated[list[str], NoDecode] = ["http://localhost:3000"]
+
+    database_url: str | None = None
+
+    # w dev, gdy JWT_SECRET nie jest ustawiony, losujemy klucz przy starcie
+    # (tokeny przestaja wtedy dzialac po restarcie, tak samo jak dane w pamieci)
+    jwt_secret: str = Field(default_factory=lambda: secrets.token_urlsafe(32))
+    jwt_algorithm: str = "HS256"
+    access_token_ttl_minutes: int = 30
+
+    cookie_name: str = "access_token"
+    cookie_secure: bool = False  # na produkcji (HTTPS) ustaw True
+
+    @field_validator("allowed_origins", mode="before")
+    @classmethod
+    def _split_origins(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [origin.strip() for origin in value.split(",") if origin.strip()]
+        return value
+
+    @property
+    def access_token_ttl(self) -> timedelta:
+        return timedelta(minutes=self.access_token_ttl_minutes)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()
