@@ -26,6 +26,7 @@ class CompanyLookupResponse(BaseModel):
     krs: str | None = None
     legal_form: str | None = None
     vat_status: str | None = None
+    status: str | None = None
     address: Address | None = None
     pkd: list[Pkd] = []
     sources: list[str]
