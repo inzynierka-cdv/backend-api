@@ -10,11 +10,11 @@ from app.users.exceptions import (
     GoogleEmailNotVerified,
 )
 from app.users.models import Role, User
-from app.users.repository import InMemoryUserRepository
+from app.users.repository import InMemoryUserRepository, SqlUserRepository
 
 
 class AuthService:
-    def __init__(self, repo: InMemoryUserRepository) -> None:
+    def __init__(self, repo: InMemoryUserRepository | SqlUserRepository) -> None:
         self._repo = repo
         self._hasher = PasswordHasher()
         self._dummy_hash = self._hasher.hash("dummy-password")

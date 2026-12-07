@@ -1,6 +1,9 @@
 from datetime import datetime, timezone
 from uuid import UUID
 
+from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
+
 from app.users.models import User
 
 
@@ -32,6 +35,43 @@ class InMemoryUserRepository:
         user.updated_at = datetime.now(timezone.utc)
         self._by_google_id[google_id] = user
         return user
+
+
+class SqlUserRepository:
+    def __init__(self, sessions: sessionmaker[Session]) -> None:
+        self._sessions = sessions
+
+    def get_by_id(self, user_id: UUID) -> User | None:
+        with self._sessions() as session:
+            return session.get(User, user_id)
+
+    def get_by_email(self, email: str) -> User | None:
+        with self._sessions() as session:
+            return session.scalar(select(User).where(User.email == email))
+
+    def get_by_google_id(self, google_id: str) -> User | None:
+        with self._sessions() as session:
+            return session.scalar(select(User).where(User.google_id == google_id))
+
+    def add(self, user: User) -> User:
+        with self._sessions() as session:
+            session.add(user)
+            session.commit()
+            session.refresh(user)
+            return user
+
+    def link_google(self, user: User, google_id: str) -> User:
+        with self._sessions() as session:
+            stored = session.get(User, user.id)
+            if stored is None:
+                stored = user
+                session.add(stored)
+            stored.google_id = google_id
+            stored.password_hash = None
+            stored.updated_at = datetime.now(timezone.utc)
+            session.commit()
+            session.refresh(stored)
+            return stored
 
 
 class InMemoryTokenDenylist:

@@ -6,18 +6,22 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.core.config import settings
 from app.core.google import verify_google_id_token
 from app.core.security import InvalidToken, decode_access_token
+from app.db.session import get_sessionmaker
 from app.users.models import User
-from app.users.repository import InMemoryTokenDenylist, InMemoryUserRepository
+from app.users.repository import InMemoryTokenDenylist, InMemoryUserRepository, SqlUserRepository
 from app.users.service import AuthService
 
-_repo = InMemoryUserRepository()
+_sessions = get_sessionmaker()
+_repo: InMemoryUserRepository | SqlUserRepository = (
+    SqlUserRepository(_sessions) if _sessions is not None else InMemoryUserRepository()
+)
 _denylist = InMemoryTokenDenylist()
 _service = AuthService(_repo)
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
-def get_repo() -> InMemoryUserRepository:
+def get_repo() -> InMemoryUserRepository | SqlUserRepository:
     return _repo
 
 
@@ -46,7 +50,7 @@ def get_token(
 def get_current_user(
     access_token: str | None = Depends(get_token),
     denylist: InMemoryTokenDenylist = Depends(get_denylist),
-    repo: InMemoryUserRepository = Depends(get_repo),
+    repo: InMemoryUserRepository | SqlUserRepository = Depends(get_repo),
 ) -> User:
     unauthorized = HTTPException(status_code=401, detail="Brak aktywnej sesji")
 

@@ -1,7 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.companies.dependencies import get_company_service
+from app.companies.dependencies import get_company_service, get_profile_repo
 from app.companies.exceptions import CompanyNotFound, InvalidIdentifier, RegistryUnavailable
+from app.companies.profile import CompanyProfileIn, CompanyProfileOut
 from app.companies.schemas import CompanyLookupResponse
 from app.companies.service import CompanyLookupService
 
@@ -28,3 +29,23 @@ async def lookup_company(
         raise _error(404, "company_not_found", "Company not found in registries")
     except RegistryUnavailable:
         raise _error(503, "registry_unavailable", "Registry temporarily unavailable")
+
+
+@router.get("/me", response_model=CompanyProfileOut)
+def get_my_company(
+    user=Depends(get_current_user),
+    repo=Depends(get_profile_repo),
+):
+    profile = repo.get(user.id)
+    if profile is None:
+        raise _error(404, "profile_not_found", "Nie zapisano jeszcze firmy")
+    return profile
+
+
+@router.put("/me", response_model=CompanyProfileOut)
+def save_my_company(
+    body: CompanyProfileIn,
+    user=Depends(get_current_user),
+    repo=Depends(get_profile_repo),
+):
+    return repo.upsert(user.id, body)
