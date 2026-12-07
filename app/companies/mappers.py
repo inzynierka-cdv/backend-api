@@ -1,3 +1,9 @@
+import re
+
+_COMPACT_PKD = re.compile(r"^(\d{2})(\d{2})([A-Z])$")
+_STREET_PREFIX = re.compile(r"^ul\.?\s+", re.IGNORECASE)
+
+
 def _dig(data, *path, default=None):
     for key in path:
         if not isinstance(data, dict):
@@ -95,21 +101,92 @@ def map_krs_extract(extract: dict) -> dict:
     }
 
 
-def merge_company(whitelist: dict, krs: dict | None) -> dict:
-    """Laczy dane: KRS ma pierwszenstwo dla nazwy i adresu, biala lista dla statusu VAT."""
-    krs = krs or {}
-    address = krs.get("address")
+def _normalize_pkd_code(code) -> str:
+    """CEIDG podaje czasem kod bez kropek (6201Z), KRS z kropkami (62.01.Z)."""
+    text = str(code).strip().upper()
+    match = _COMPACT_PKD.match(text)
+    return f"{match[1]}.{match[2]}.{match[3]}" if match else text
+
+
+def _map_ceidg_pkd(firm: dict) -> list[dict]:
+    result = []
+    seen = set()
+
+    def add(item, primary):
+        if isinstance(item, dict):
+            code, description = item.get("kod"), item.get("opis")
+        else:
+            code, description = item, None
+        if not code:
+            return
+        code = _normalize_pkd_code(code)
+        if code in seen:
+            return
+        seen.add(code)
+        result.append({"code": code, "description": description, "primary": primary})
+
+    main = firm.get("pkdGlowny")
+    if main:
+        add(main, True)
+    others = firm.get("pkd")
+    for item in others if isinstance(others, list) else []:
+        add(item, False)
+    return result
+
+
+def map_ceidg_firm(firm: dict) -> dict:
+    """Wpis z CEIDG (jednoosobowa dzialalnosc) do wspolnego formatu."""
+    owner = firm.get("wlasciciel")
+    owner = owner if isinstance(owner, dict) else {}
+    raw_address = firm.get("adresDzialalnosci")
+    raw_address = raw_address if isinstance(raw_address, dict) else {}
+
+    street = raw_address.get("ulica")
+    if isinstance(street, str):
+        street = _STREET_PREFIX.sub("", street.strip()) or None
+    house = raw_address.get("budynek")
+    apartment = raw_address.get("lokal")
+    postal_code = raw_address.get("kod")
+    city = raw_address.get("miasto")
+
+    status = firm.get("status")
+    return {
+        "name": firm.get("nazwa"),
+        "nip": owner.get("nip"),
+        "regon": owner.get("regon"),
+        "legal_form": "osoba fizyczna prowadząca działalność gospodarczą",
+        "status": status.strip() if isinstance(status, str) and status.strip() else None,
+        "address": {
+            "street": street,
+            "house_number": house,
+            "apartment_number": apartment,
+            "postal_code": postal_code,
+            "city": city,
+            "voivodeship": _normalize_voivodeship(raw_address.get("wojewodztwo")),
+            "formatted": _format_address(street, house, apartment, postal_code, city),
+        },
+        "pkd": _map_ceidg_pkd(firm),
+    }
+
+
+def merge_company(whitelist: dict | None, krs: dict | None, ceidg: dict | None = None) -> dict:
+    """Laczy dane: rejestr szczegolowy (KRS albo CEIDG) ma pierwszenstwo dla nazwy i adresu,
+    biala lista dla statusu VAT. Biala lista moze byc pusta (firma bez VAT, tylko CEIDG)."""
+    whitelist = whitelist or {}
+    details = krs or ceidg or {}
+    address = details.get("address")
     if not address or not address.get("formatted"):
         text = whitelist.get("address_formatted")
         address = {"formatted": text} if text else None
 
     return {
-        "name": krs.get("name") or whitelist.get("name"),
-        "nip": whitelist.get("nip") or krs.get("nip"),
-        "regon": whitelist.get("regon") or krs.get("regon"),
+        "name": details.get("name") or whitelist.get("name"),
+        "nip": whitelist.get("nip") or details.get("nip"),
+        "regon": whitelist.get("regon") or details.get("regon"),
         "krs": whitelist.get("krs"),
-        "legal_form": krs.get("legal_form"),
+        "legal_form": details.get("legal_form"),
         "vat_status": whitelist.get("vat_status"),
+        "status": (ceidg or {}).get("status"),
         "address": address,
-        "pkd": krs.get("pkd") or [],
+        "pkd": details.get("pkd") or [],
     }
