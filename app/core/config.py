@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     allowed_origins: Annotated[list[str], NoDecode] = ["http://localhost:3000"]
 
     database_url: str | None = None
+    loader_database_url: str | None = None
 
     # w dev, gdy JWT_SECRET nie jest ustawiony, losujemy klucz przy starcie
     # (tokeny przestaja wtedy dzialac po restarcie, tak samo jak dane w pamieci)
