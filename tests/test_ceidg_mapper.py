@@ -65,6 +65,26 @@ def test_primary_pkd_is_not_duplicated():
     assert len([item for item in pkd if item["code"] == "62.01.Z"]) == 1
 
 
+def test_pkd_description_comes_from_nazwa_and_start_date_is_kept():
+    data = map_ceidg_firm(
+        _firm(
+            dataRozpoczecia="2014-07-29",
+            pkdGlowny={"kod": "6201Z", "nazwa": "Działalność związana z oprogramowaniem"},
+            adresDzialalnosci={
+                "ulica": "ul. Polna",
+                "budynek": "12",
+                "miasto": "Warszawa",
+                "wojewodztwo": "MAZOWIECKIE",
+                "kod": "00001",
+            },
+        )
+    )
+
+    assert data["pkd"][0]["description"] == "Działalność związana z oprogramowaniem"
+    assert data["started_on"] == "2014-07-29"
+    assert data["address"]["postal_code"] == "00-001"
+
+
 def test_dotted_pkd_code_is_left_as_is():
     pkd = map_ceidg_firm(_firm(pkdGlowny={"kod": "62.01.Z"}, pkd=[]))["pkd"]
 

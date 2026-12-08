@@ -17,6 +17,7 @@ def get_sessionmaker() -> sessionmaker | None:
         return None
 
     from app.companies.models import UserDetails
+    from app.companies.registry_cache import RegistryCacheEntry
     from app.preferences.models import UserPreferences
     from app.shortlist.models import ShortlistItem
     from app.users.models import User
@@ -24,6 +25,11 @@ def get_sessionmaker() -> sessionmaker | None:
     engine = create_engine(settings.database_url, pool_pre_ping=True)
     User.__table__.create(bind=engine, checkfirst=True)
     UserDetails.__table__.create(bind=engine, checkfirst=True)
+    RegistryCacheEntry.__table__.create(bind=engine, checkfirst=True)
+    with engine.begin() as connection:
+        connection.exec_driver_sql(
+            "ALTER TABLE user_details ADD COLUMN IF NOT EXISTS started_on VARCHAR(10)"
+        )
     UserPreferences.__table__.create(bind=engine, checkfirst=True)
     ShortlistItem.__table__.create(bind=engine, checkfirst=True)
     _sessions = sessionmaker(bind=engine, expire_on_commit=False)
