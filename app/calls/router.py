@@ -1,39 +1,33 @@
-from decimal import Decimal
+from collections.abc import Callable
+from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
-from sqlalchemy import create_engine, text
-from sqlalchemy.exc import SQLAlchemyError
 
+from app.companies.dependencies import get_profile_repo
+from app.companies.profile import CompanyProfileOut
 from app.core.config import settings
+from app.matching.engine import NOT_ELIGIBLE, MatchResult, evaluate, rank
+from app.matching.facts import CallFacts, CompanyFacts, company_facts
+from app.matching.rules import RuleResult
+from app.matching.source import CallSource, get_call_source
+from app.preferences.router import get_preferences_repo
+from app.preferences.store import PreferencesIn
 from app.users.dependencies import get_current_user
 from app.users.models import User
 
 router = APIRouter(prefix="/calls", tags=["Calls"])
 
-_SUPPORT = {
-    "grant": "GRANT",
-    "dotacja": "GRANT",
-    "lump_sum": "LUMP_SUM",
-    "dotacja_ryczaltowa": "LUMP_SUM",
-    "cascade_grant": "CASCADE_GRANT",
-    "grant_kaskadowy": "CASCADE_GRANT",
-    "loan": "LOAN",
-    "pozyczka": "LOAN",
-    "voucher": "VOUCHER",
-    "bon": "VOUCHER",
-}
 
-_engine = None
+class ReasonOut(BaseModel):
+    code: str
+    outcome: str
+    strictness: str
+    message: str
 
 
-def _loader_engine():
-    global _engine
-    if settings.loader_database_url is None:
-        raise HTTPException(status_code=503, detail="Lista naborów nie jest skonfigurowana")
-    if _engine is None:
-        _engine = create_engine(settings.loader_database_url, pool_pre_ping=True)
-    return _engine
+class RuleOut(ReasonOut):
+    fit: float | None
 
 
 class CallOut(BaseModel):
@@ -41,33 +35,86 @@ class CallOut(BaseModel):
     title: str
     institution: str
     supportForm: str
+    # Funding for one company's project, in `currency`
     amountMin: float | None
     amountMax: float | None
     currency: str
+    # Total allocation of the call for all projects, in PLN; null when the source does not say
+    budgetPln: float | None = None
     deadline: str
     regions: list[str] | None
     pkd: list[str] | None
     url: str
     eligibility: str
+    # Present when the user has a company profile; null means the list is not personalised
+    score: int | None = None
+    reasons: list[ReasonOut] = []
 
 
-def _texts(value: object) -> list[str] | None:
-    if value is None:
+class CallDetailOut(CallOut):
+    program: str | None
+    measure: str | None
+    description: str | None
+    status: str
+    opensAt: str | None
+    closesAt: str | None
+    approximateDeadline: bool
+    themes: list[str]
+    groups: list[str]
+    sources: list[str]
+    forSme: bool | None
+    # Every rule of the matching model; empty when the user has no company profile
+    rules: list[RuleOut] = []
+
+
+class MatchDetailOut(BaseModel):
+    call: CallOut
+    eligibility: str
+    score: int
+    rules: list[RuleOut]
+
+
+def get_today() -> date:
+    return date.today()
+
+
+def _optional(dependency: Callable) -> Callable:
+    """Resolve a repository dependency, or None when its database is not configured (503)."""
+
+    def resolve(request: Request):
+        provider = request.app.dependency_overrides.get(dependency, dependency)
+        try:
+            return provider()
+        except HTTPException:
+            return None
+
+    return resolve
+
+
+def _company(
+    user: User = Depends(get_current_user),
+    profiles=Depends(_optional(get_profile_repo)),
+    preferences=Depends(_optional(get_preferences_repo)),
+) -> CompanyFacts | None:
+    if profiles is None:
         return None
-    if isinstance(value, str):
-        items = [part.strip().strip('"') for part in value.strip("{}").split(",") if part.strip()]
-    else:
-        items = [str(item) for item in value if item]
-    return items or None
-
-
-def _money(value: Decimal | float | None) -> float | None:
-    if value is None:
+    profile: CompanyProfileOut | None = profiles.get(user.id)
+    if profile is None:
         return None
-    return float(value)
+    prefs: PreferencesIn | None = None if preferences is None else preferences.get(user.id)
+    return company_facts(profile, prefs)
 
 
-def _eligibility(for_sme: bool | None) -> str:
+def _require(company: CompanyFacts | None) -> CompanyFacts:
+    if company is None:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "company_profile_missing", "message": "Uzupełnij profil firmy, żeby dopasować nabory"},
+        )
+    return company
+
+
+def _fallback_eligibility(for_sme: bool | None) -> str:
     if for_sme is True:
         return "ELIGIBLE"
     if for_sme is False:
@@ -75,53 +122,109 @@ def _eligibility(for_sme: bool | None) -> str:
     return "MAYBE"
 
 
-@router.get("", response_model=list[CallOut])
-def list_calls(_user: User = Depends(get_current_user)) -> list[CallOut]:
-    statement = text(
-        """
-        SELECT offer_id::text AS id,
-               COALESCE(NULLIF(btrim(title), ''), 'Nabór bez tytułu') AS title,
-               COALESCE(institution, '') AS institution,
-               support_form,
-               amount_min,
-               amount_max,
-               COALESCE(NULLIF(btrim(currency::text), ''), 'PLN') AS currency,
-               to_char(closes_at, 'YYYY-MM-DD') AS deadline,
-               regions,
-               pkd,
-               COALESCE(url, '') AS url,
-               for_sme
-        FROM gold.mart_offer
-        ORDER BY closes_at NULLS LAST, offer_id
-        LIMIT 300
-        """
+def _reason(result: RuleResult) -> ReasonOut:
+    return ReasonOut(
+        code=result.code, outcome=str(result.outcome), strictness=result.strictness, message=result.message
     )
-    try:
-        with _loader_engine().connect() as connection:
-            rows = connection.execute(statement).mappings().all()
-    except HTTPException:
-        raise
-    except SQLAlchemyError as error:
-        raise HTTPException(status_code=503, detail="Nie udało się odczytać naborów") from error
 
-    calls: list[CallOut] = []
-    for row in rows:
-        currency = str(row["currency"] or "PLN").upper()
-        form = _SUPPORT.get((row["support_form"] or "").strip().lower(), "OTHER")
-        calls.append(
-            CallOut(
-                id=row["id"],
-                title=row["title"],
-                institution=row["institution"],
-                supportForm=form,
-                amountMin=_money(row["amount_min"]),
-                amountMax=_money(row["amount_max"]),
-                currency=currency if currency in {"PLN", "EUR"} else "PLN",
-                deadline=row["deadline"] or "",
-                regions=_texts(row["regions"]),
-                pkd=_texts(row["pkd"]),
-                url=row["url"] or "",
-                eligibility=_eligibility(row["for_sme"]),
-            )
-        )
-    return calls
+
+def _call_out(call: CallFacts, match: MatchResult | None = None) -> CallOut:
+    return CallOut(
+        id=call.id,
+        title=call.title,
+        institution=call.institution,
+        supportForm=call.support_form,
+        amountMin=call.amount_min,
+        amountMax=call.amount_max,
+        currency=call.currency,
+        budgetPln=call.budget_pln,
+        deadline=call.closes_at.isoformat() if call.closes_at else "",
+        regions=list(call.regions) or None,
+        pkd=list(call.pkd) or None,
+        url=call.url,
+        eligibility=match.eligibility if match else _fallback_eligibility(call.for_sme),
+        score=match.score if match else None,
+        reasons=[_reason(r) for r in match.reasons] if match else [],
+    )
+
+
+@router.get("", response_model=list[CallOut])
+def list_calls(
+    company: CompanyFacts | None = Depends(_company),
+    source: CallSource = Depends(get_call_source),
+    today: date = Depends(get_today),
+) -> list[CallOut]:
+    calls = source.list_calls()
+    if company is None:
+        calls.sort(key=lambda c: (c.closes_at is None, c.closes_at or date.max, c.id))
+        return [_call_out(call) for call in calls]
+    return [_call_out(match.call, match) for match in rank(company, calls, today, settings.eur_pln_rate)]
+
+
+@router.get("/matches", response_model=list[CallOut])
+def list_matches(
+    include_not_eligible: bool = Query(False, alias="includeNotEligible"),
+    limit: int = Query(50, ge=1, le=500),
+    company: CompanyFacts | None = Depends(_company),
+    source: CallSource = Depends(get_call_source),
+    today: date = Depends(get_today),
+) -> list[CallOut]:
+    matches = rank(_require(company), source.list_calls(), today, settings.eur_pln_rate)
+    if not include_not_eligible:
+        matches = [m for m in matches if m.eligibility != NOT_ELIGIBLE]
+    return [_call_out(m.call, m) for m in matches[:limit]]
+
+
+def _find(source: CallSource, call_id: str) -> CallFacts:
+    call = source.get_call(call_id)
+    if call is None:
+        raise HTTPException(status_code=404, detail={"code": "call_not_found", "message": "Nie ma takiego naboru"})
+    return call
+
+
+def _rules(match: MatchResult) -> list[RuleOut]:
+    return [RuleOut(**_reason(r).model_dump(), fit=r.fit) for r in match.reasons]
+
+
+@router.get("/{call_id}", response_model=CallDetailOut)
+def call_detail(
+    call_id: str,
+    company: CompanyFacts | None = Depends(_company),
+    source: CallSource = Depends(get_call_source),
+    today: date = Depends(get_today),
+) -> CallDetailOut:
+    call = _find(source, call_id)
+    match = None if company is None else evaluate(company, call, today, settings.eur_pln_rate)
+    return CallDetailOut(
+        **_call_out(call, match).model_dump(),
+        program=call.program,
+        measure=call.measure,
+        description=call.description,
+        status=call.status,
+        opensAt=call.opens_at.isoformat() if call.opens_at else None,
+        closesAt=call.closes_at.isoformat() if call.closes_at else None,
+        approximateDeadline=call.approximate_deadline,
+        themes=list(call.themes),
+        groups=list(call.groups),
+        sources=list(call.sources),
+        forSme=call.for_sme,
+        rules=[] if match is None else _rules(match),
+    )
+
+
+@router.get("/{call_id}/match", response_model=MatchDetailOut)
+def call_match(
+    call_id: str,
+    company: CompanyFacts | None = Depends(_company),
+    source: CallSource = Depends(get_call_source),
+    today: date = Depends(get_today),
+) -> MatchDetailOut:
+    company = _require(company)
+    call = _find(source, call_id)
+    match = evaluate(company, call, today, settings.eur_pln_rate)
+    return MatchDetailOut(
+        call=_call_out(call, match),
+        eligibility=match.eligibility,
+        score=match.score,
+        rules=_rules(match),
+    )

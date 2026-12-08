@@ -1,12 +1,16 @@
+import re
 import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.companies.models import UserDetails
 from app.companies.size import estimate_size
+
+# "62.01.Z", "6201Z", "62.01": the registries print PKD with or without dots and the section letter
+_PKD = re.compile(r"\d{2}(\.?\d{1,2})?(\.?\d)?(\.?[A-Z])?")
 
 
 class CompanyProfileIn(BaseModel):
@@ -22,6 +26,8 @@ class CompanyProfileIn(BaseModel):
     city: str = Field(min_length=1)
     voivodeship: str = Field(min_length=1)
     pkdMain: str = Field(min_length=1)
+    # All PKD codes from the registry lookup; pkdMain is always stored among them
+    pkd: list[str] = []
     status: str | None = None
     vatStatus: str | None = None
     sources: list[str] = []
@@ -34,6 +40,14 @@ class CompanyProfileIn(BaseModel):
     balancePrevEur: float = Field(ge=0)
     hasLinkedEnterprises: bool
     linkedEnterprisesNote: str = ""
+
+    @field_validator("pkd")
+    @classmethod
+    def clean_pkd(cls, value: list[str]) -> list[str]:
+        # The list comes from the registry, not from a field the user can fix: an odd code is dropped
+        # instead of rejecting the whole profile.
+        codes = [code.strip().upper() for code in value if code and code.strip()]
+        return list(dict.fromkeys(code for code in codes if _PKD.fullmatch(code)))
 
     @model_validator(mode="after")
     def note_when_linked(self):
@@ -62,6 +76,7 @@ def to_profile(row: UserDetails) -> CompanyProfileOut:
         city=row.city,
         voivodeship=row.voivodeship,
         pkdMain=row.pkd_main,
+        pkd=list(row.pkd or []),
         status=row.status,
         vatStatus=row.vat_status,
         sources=list(row.sources or []),
@@ -91,7 +106,7 @@ def apply_profile(row: UserDetails, data: CompanyProfileIn) -> None:
     row.city = data.city
     row.voivodeship = data.voivodeship
     row.pkd_main = data.pkdMain
-    row.pkd = []
+    row.pkd = list(dict.fromkeys([data.pkdMain.strip().upper(), *data.pkd]))
     row.sources = list(data.sources)
     row.fetched_at = data.fetchedAt
     row.started_on = data.startedOn or None
