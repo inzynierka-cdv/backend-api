@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_ttl_minutes: int = 30
 
+    # Fixed EUR->PLN rate for comparing SEDIA amounts with PLN preferences. Kept in config, not fetched
+    # from NBP, so that matching stays deterministic and reproducible.
+    eur_pln_rate: float = 4.30
+
     cookie_name: str = "access_token"
     cookie_secure: bool = False  # na produkcji (HTTPS) ustaw True
 

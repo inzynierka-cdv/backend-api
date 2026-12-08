@@ -86,3 +86,22 @@ def test_sql_repository_keeps_one_row_per_user():
 
     with sessionmaker(bind=engine)() as session:
         assert session.query(UserDetails).count() == 1
+
+
+def test_profile_keeps_every_pkd_with_the_main_one_first(client):
+    repo = MemoryProfileRepository()
+    app.dependency_overrides[get_profile_repo] = lambda: repo
+    login(client)
+
+    saved = client.put("/companies/me", json={**PROFILE, "pkd": ["62.02.z", "62.01.Z", " 63.11.Z "]})
+    assert saved.status_code == 200
+    assert saved.json()["pkd"] == ["62.01.Z", "62.02.Z", "63.11.Z"]
+    assert client.get("/companies/me").json()["pkd"] == ["62.01.Z", "62.02.Z", "63.11.Z"]
+
+
+def test_profile_drops_a_malformed_pkd_instead_of_failing(client):
+    app.dependency_overrides[get_profile_repo] = lambda: MemoryProfileRepository()
+    login(client)
+    saved = client.put("/companies/me", json={**PROFILE, "pkd": ["informatyka", "6202Z"]})
+    assert saved.status_code == 200
+    assert saved.json()["pkd"] == ["62.01.Z", "6202Z"]
