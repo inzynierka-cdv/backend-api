@@ -26,6 +26,7 @@ class CompanyProfileIn(BaseModel):
     vatStatus: str | None = None
     sources: list[str] = []
     fetchedAt: datetime | None = None
+    startedOn: str = ""
     employees: float = Field(ge=0)
     turnoverEur: float = Field(ge=0)
     balanceSheetEur: float = Field(ge=0)
@@ -65,6 +66,7 @@ def to_profile(row: UserDetails) -> CompanyProfileOut:
         vatStatus=row.vat_status,
         sources=list(row.sources or []),
         fetchedAt=row.fetched_at,
+        startedOn=row.started_on or "",
         employees=_number(row.employees),
         turnoverEur=_number(row.turnover_eur),
         balanceSheetEur=_number(row.balance_sheet_eur),
@@ -92,6 +94,7 @@ def apply_profile(row: UserDetails, data: CompanyProfileIn) -> None:
     row.pkd = []
     row.sources = list(data.sources)
     row.fetched_at = data.fetchedAt
+    row.started_on = data.startedOn or None
     row.employees = data.employees
     row.turnover_eur = data.turnoverEur
     row.balance_sheet_eur = data.balanceSheetEur

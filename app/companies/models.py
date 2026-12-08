@@ -28,6 +28,7 @@ class UserDetails(Base):
     pkd: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     sources: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    started_on: Mapped[str | None] = mapped_column(String(10))
 
     employees: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
     turnover_eur: Mapped[float] = mapped_column(Numeric(16, 2), nullable=False)
