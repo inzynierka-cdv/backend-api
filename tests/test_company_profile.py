@@ -64,6 +64,10 @@ def test_second_save_replaces_the_same_profile(client):
     assert loaded.json()["name"] == "Nowa nazwa"
     assert len(repo._rows) == 1
 
+    assert client.delete("/companies/me").status_code == 204
+    assert client.get("/companies/me").status_code == 404
+    assert repo._rows == {}
+
 
 def test_sql_repository_keeps_one_row_per_user():
     engine = create_engine("sqlite://")

@@ -121,6 +121,9 @@ class MemoryProfileRepository:
         apply_profile(row, data)
         return to_profile(row)
 
+    def delete(self, user_id: uuid.UUID) -> None:
+        self._rows.pop(user_id, None)
+
 
 class SqlProfileRepository:
     def __init__(self, sessions: sessionmaker[Session]) -> None:
@@ -141,3 +144,8 @@ class SqlProfileRepository:
             session.commit()
             session.refresh(row)
             return to_profile(row)
+
+    def delete(self, user_id: uuid.UUID) -> None:
+        with self._sessions() as session:
+            session.query(UserDetails).filter(UserDetails.user_id == user_id).delete()
+            session.commit()
