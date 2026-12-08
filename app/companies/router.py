@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from app.companies.dependencies import get_company_service, get_profile_repo
 from app.companies.exceptions import CompanyNotFound, InvalidIdentifier, RegistryUnavailable
@@ -49,3 +49,12 @@ def save_my_company(
     repo=Depends(get_profile_repo),
 ):
     return repo.upsert(user.id, body)
+
+
+@router.delete("/me", status_code=204)
+def delete_my_company(
+    user=Depends(get_current_user),
+    repo=Depends(get_profile_repo),
+) -> Response:
+    repo.delete(user.id)
+    return Response(status_code=204)

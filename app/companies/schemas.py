@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel
 
@@ -27,6 +27,7 @@ class CompanyLookupResponse(BaseModel):
     legal_form: str | None = None
     vat_status: str | None = None
     status: str | None = None
+    started_on: date | None = None
     address: Address | None = None
     pkd: list[Pkd] = []
     sources: list[str]

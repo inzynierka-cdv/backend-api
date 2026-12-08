@@ -26,6 +26,7 @@ class CompanyProfileIn(BaseModel):
     vatStatus: str | None = None
     sources: list[str] = []
     fetchedAt: datetime | None = None
+    startedOn: str = ""
     employees: float = Field(ge=0)
     turnoverEur: float = Field(ge=0)
     balanceSheetEur: float = Field(ge=0)
@@ -65,6 +66,7 @@ def to_profile(row: UserDetails) -> CompanyProfileOut:
         vatStatus=row.vat_status,
         sources=list(row.sources or []),
         fetchedAt=row.fetched_at,
+        startedOn=row.started_on or "",
         employees=_number(row.employees),
         turnoverEur=_number(row.turnover_eur),
         balanceSheetEur=_number(row.balance_sheet_eur),
@@ -92,6 +94,7 @@ def apply_profile(row: UserDetails, data: CompanyProfileIn) -> None:
     row.pkd = []
     row.sources = list(data.sources)
     row.fetched_at = data.fetchedAt
+    row.started_on = data.startedOn or None
     row.employees = data.employees
     row.turnover_eur = data.turnoverEur
     row.balance_sheet_eur = data.balanceSheetEur
@@ -118,6 +121,9 @@ class MemoryProfileRepository:
         apply_profile(row, data)
         return to_profile(row)
 
+    def delete(self, user_id: uuid.UUID) -> None:
+        self._rows.pop(user_id, None)
+
 
 class SqlProfileRepository:
     def __init__(self, sessions: sessionmaker[Session]) -> None:
@@ -138,3 +144,8 @@ class SqlProfileRepository:
             session.commit()
             session.refresh(row)
             return to_profile(row)
+
+    def delete(self, user_id: uuid.UUID) -> None:
+        with self._sessions() as session:
+            session.query(UserDetails).filter(UserDetails.user_id == user_id).delete()
+            session.commit()

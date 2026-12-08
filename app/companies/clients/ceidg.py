@@ -5,6 +5,7 @@ from collections import deque
 import httpx
 
 from app.companies.exceptions import RegistryUnavailable
+from app.companies.registry_cache import ABSENT
 
 CEIDG_BASE_URL = os.getenv("CEIDG_API_BASE_URL", "https://dane.biznes.gov.pl/api/ceidg/v3")
 
@@ -77,6 +78,7 @@ class CeidgClient:
         base_url: str = CEIDG_BASE_URL,
         timeout: float = 10.0,
         transport: httpx.AsyncBaseTransport | None = None,
+        cache=None,
     ) -> None:
         token = (token or "").strip()
         if token.lower().startswith("bearer "):
@@ -86,6 +88,7 @@ class CeidgClient:
         self._timeout = timeout
         self._transport = transport
         self._limits = _SlidingWindowLimits()
+        self._cache = cache
 
     @property
     def enabled(self) -> bool:
@@ -95,6 +98,10 @@ class CeidgClient:
         """kind: 'nip' albo 'regon'. Zwraca surowy slownik firmy albo None, gdy brak wpisu."""
         if kind not in ("nip", "regon"):
             raise ValueError(f"unsupported kind: {kind}")
+        cache_key = f"{kind}:{value}"
+        cached = self._read_cache(cache_key)
+        if cached is not ABSENT:
+            return cached
         if not self.enabled:
             raise RegistryUnavailable("ceidg", "token not configured")
         if not self._limits.take():
@@ -110,6 +117,7 @@ class CeidgClient:
                     headers={"Authorization": f"Bearer {self._token}"},
                 )
             if response.status_code in (204, 404):
+                self._remember(cache_key, None)
                 return None
             if response.status_code in (401, 403):
                 raise RegistryUnavailable("ceidg", "token rejected")
@@ -118,8 +126,28 @@ class CeidgClient:
             if response.status_code != 200:
                 raise RegistryUnavailable("ceidg", f"HTTP {response.status_code}")
             # przy przerwach serwisowych zdarza sie 200 z HTML zamiast JSON
-            return pick_firm(response.json())
+            firm = pick_firm(response.json())
+            self._remember(cache_key, firm)
+            return firm
         except httpx.HTTPError as exc:
             raise RegistryUnavailable("ceidg", str(exc)) from exc
         except ValueError as exc:
             raise RegistryUnavailable("ceidg", "invalid response") from exc
+
+    def _read_cache(self, key: str):
+        if self._cache is None:
+            return ABSENT
+        return self._cache.get("ceidg", key)
+
+    def _remember(self, key: str, firm: dict | None) -> None:
+        if self._cache is None:
+            return
+        self._cache.put("ceidg", key, firm)
+        if not isinstance(firm, dict):
+            return
+        owner = firm.get("wlasciciel")
+        owner = owner if isinstance(owner, dict) else {}
+        for kind in ("nip", "regon"):
+            number = owner.get(kind)
+            if isinstance(number, str) and number.strip():
+                self._cache.put("ceidg", f"{kind}:{number.strip()}", firm)

@@ -21,6 +21,24 @@ def _normalize_voivodeship(value) -> str | None:
     return value.strip().lower() or None
 
 
+def _normalize_postal_code(value) -> str | None:
+    """CEIDG czasem podaje pięć cyfr bez kreski (15333). Formularz chce 15-333."""
+    if not isinstance(value, str):
+        return None
+    digits = re.sub(r"\D", "", value)
+    if len(digits) == 5:
+        return f"{digits[:2]}-{digits[2:]}"
+    text = value.strip()
+    return text or None
+
+
+def _started_on(value) -> str | None:
+    if not isinstance(value, str):
+        return None
+    text = value.strip()[:10]
+    return text if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text) else None
+
+
 def _format_address(street, house, apartment, postal_code, city) -> str | None:
     line1 = " ".join(part for part in (street, house) if part)
     if line1 and apartment:
@@ -114,7 +132,7 @@ def _map_ceidg_pkd(firm: dict) -> list[dict]:
 
     def add(item, primary):
         if isinstance(item, dict):
-            code, description = item.get("kod"), item.get("opis")
+            code, description = item.get("kod"), item.get("nazwa") or item.get("opis")
         else:
             code, description = item, None
         if not code:
@@ -146,7 +164,7 @@ def map_ceidg_firm(firm: dict) -> dict:
         street = _STREET_PREFIX.sub("", street.strip()) or None
     house = raw_address.get("budynek")
     apartment = raw_address.get("lokal")
-    postal_code = raw_address.get("kod")
+    postal_code = _normalize_postal_code(raw_address.get("kod"))
     city = raw_address.get("miasto")
 
     status = firm.get("status")
@@ -156,6 +174,7 @@ def map_ceidg_firm(firm: dict) -> dict:
         "regon": owner.get("regon"),
         "legal_form": "osoba fizyczna prowadząca działalność gospodarczą",
         "status": status.strip() if isinstance(status, str) and status.strip() else None,
+        "started_on": _started_on(firm.get("dataRozpoczecia")),
         "address": {
             "street": street,
             "house_number": house,
@@ -187,6 +206,7 @@ def merge_company(whitelist: dict | None, krs: dict | None, ceidg: dict | None =
         "legal_form": details.get("legal_form"),
         "vat_status": whitelist.get("vat_status"),
         "status": (ceidg or {}).get("status"),
+        "started_on": (ceidg or {}).get("started_on") or (krs or {}).get("started_on"),
         "address": address,
         "pkd": details.get("pkd") or [],
     }
