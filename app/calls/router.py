@@ -1,16 +1,18 @@
 from collections.abc import Callable
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 
+from app.calls.dependencies import get_call_repository
+from app.calls.repository import CallQuery, CallRepository
 from app.companies.dependencies import get_profile_repo
 from app.companies.profile import CompanyProfileOut
 from app.core.config import settings
 from app.matching.engine import NOT_ELIGIBLE, MatchResult, evaluate, rank
 from app.matching.facts import CallFacts, CompanyFacts, company_facts
 from app.matching.rules import RuleResult
-from app.matching.source import CallSource, get_call_source
 from app.preferences.router import get_preferences_repo
 from app.preferences.store import PreferencesIn
 from app.users.dependencies import get_current_user
@@ -148,17 +150,29 @@ def _call_out(call: CallFacts, match: MatchResult | None = None) -> CallOut:
     )
 
 
+SupportForm = Literal["GRANT", "LUMP_SUM", "CASCADE_GRANT", "LOAN", "VOUCHER", "OTHER"]
+Eligibility = Literal["ELIGIBLE", "MAYBE", "NOT_ELIGIBLE"]
+
+
 @router.get("", response_model=list[CallOut])
 def list_calls(
+    q: str | None = Query(None, description="Część tytułu, bez rozróżniania wielkości liter"),
+    region: str | None = Query(None, description="Województwo; nabory ogólnopolskie zawsze pasują"),
+    pkd: str | None = Query(None, description="Kod PKD albo jego początek, z kropkami lub bez"),
+    support_form: SupportForm | None = Query(None, alias="supportForm"),
+    eligibility: Eligibility | None = Query(None),
     company: CompanyFacts | None = Depends(_company),
-    source: CallSource = Depends(get_call_source),
+    calls_repo: CallRepository = Depends(get_call_repository),
     today: date = Depends(get_today),
 ) -> list[CallOut]:
-    calls = source.list_calls()
+    calls = calls_repo.search(CallQuery(q=q, region=region, pkd=pkd, support_form=support_form))
     if company is None:
         calls.sort(key=lambda c: (c.closes_at is None, c.closes_at or date.max, c.id))
-        return [_call_out(call) for call in calls]
-    return [_call_out(match.call, match) for match in rank(company, calls, today, settings.eur_pln_rate)]
+        found = [_call_out(call) for call in calls]
+    else:
+        found = [_call_out(match.call, match) for match in rank(company, calls, today, settings.eur_pln_rate)]
+    # Eligibility depends on the company, so it is filtered after matching, not in the repository
+    return [call for call in found if eligibility is None or call.eligibility == eligibility]
 
 
 @router.get("/matches", response_model=list[CallOut])
@@ -166,17 +180,17 @@ def list_matches(
     include_not_eligible: bool = Query(False, alias="includeNotEligible"),
     limit: int = Query(50, ge=1, le=500),
     company: CompanyFacts | None = Depends(_company),
-    source: CallSource = Depends(get_call_source),
+    calls_repo: CallRepository = Depends(get_call_repository),
     today: date = Depends(get_today),
 ) -> list[CallOut]:
-    matches = rank(_require(company), source.list_calls(), today, settings.eur_pln_rate)
+    matches = rank(_require(company), calls_repo.search(CallQuery()), today, settings.eur_pln_rate)
     if not include_not_eligible:
         matches = [m for m in matches if m.eligibility != NOT_ELIGIBLE]
     return [_call_out(m.call, m) for m in matches[:limit]]
 
 
-def _find(source: CallSource, call_id: str) -> CallFacts:
-    call = source.get_call(call_id)
+def _find(calls_repo: CallRepository, call_id: str) -> CallFacts:
+    call = calls_repo.get(call_id)
     if call is None:
         raise HTTPException(status_code=404, detail={"code": "call_not_found", "message": "Nie ma takiego naboru"})
     return call
@@ -190,10 +204,10 @@ def _rules(match: MatchResult) -> list[RuleOut]:
 def call_detail(
     call_id: str,
     company: CompanyFacts | None = Depends(_company),
-    source: CallSource = Depends(get_call_source),
+    calls_repo: CallRepository = Depends(get_call_repository),
     today: date = Depends(get_today),
 ) -> CallDetailOut:
-    call = _find(source, call_id)
+    call = _find(calls_repo, call_id)
     match = None if company is None else evaluate(company, call, today, settings.eur_pln_rate)
     return CallDetailOut(
         **_call_out(call, match).model_dump(),
@@ -216,11 +230,11 @@ def call_detail(
 def call_match(
     call_id: str,
     company: CompanyFacts | None = Depends(_company),
-    source: CallSource = Depends(get_call_source),
+    calls_repo: CallRepository = Depends(get_call_repository),
     today: date = Depends(get_today),
 ) -> MatchDetailOut:
     company = _require(company)
-    call = _find(source, call_id)
+    call = _find(calls_repo, call_id)
     match = evaluate(company, call, today, settings.eur_pln_rate)
     return MatchDetailOut(
         call=_call_out(call, match),

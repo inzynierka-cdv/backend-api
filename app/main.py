@@ -1,5 +1,10 @@
-from fastapi import FastAPI
+import logging
+
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from app.calls.repository import CallSourceUnavailable
 
 from app.calls.router import router as calls_router
 from app.companies.router import router as companies_router
@@ -10,6 +15,13 @@ from app.users.router import router as users_router
 
 
 app = FastAPI(title=settings.app_name)
+logger = logging.getLogger(__name__)
+
+
+@app.exception_handler(CallSourceUnavailable)
+def call_source_unavailable(request: Request, error: CallSourceUnavailable) -> JSONResponse:
+    logger.warning("Call source unavailable: %s", error)
+    return JSONResponse(status_code=503, content={"detail": "Nie udało się odczytać naborów"})
 
 app.include_router(companies_router)
 app.include_router(calls_router)
