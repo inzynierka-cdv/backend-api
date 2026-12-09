@@ -15,7 +15,9 @@ class Settings(BaseSettings):
     allowed_origins: Annotated[list[str], NoDecode] = ["http://localhost:3000"]
 
     database_url: str | None = None
-    loader_database_url: str | None = None
+    # loader-api serves the calls (GET /offers); e.g. http://vm-loader:8080 on GCP, http://localhost:8000 locally
+    loader_api_url: str | None = None
+    loader_api_timeout_seconds: float = 10.0
 
     # w dev, gdy JWT_SECRET nie jest ustawiony, losujemy klucz przy starcie
     # (tokeny przestaja wtedy dzialac po restarcie, tak samo jak dane w pamieci)

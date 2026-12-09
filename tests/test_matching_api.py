@@ -8,7 +8,8 @@ from app.companies.dependencies import get_profile_repo
 from app.companies.profile import MemoryProfileRepository
 from app.main import app
 from app.matching.facts import CallFacts, Criterion
-from app.matching.source import MemoryCallSource, get_call_source
+from app.calls.dependencies import get_call_repository
+from app.calls.repository import InMemoryCallRepository
 from app.preferences.router import get_preferences_repo
 from app.preferences.store import MemoryPreferencesRepository
 from tests.test_company_profile import PROFILE
@@ -53,7 +54,7 @@ def repos(client):
     preferences = MemoryPreferencesRepository()
     app.dependency_overrides[get_profile_repo] = lambda: profiles
     app.dependency_overrides[get_preferences_repo] = lambda: preferences
-    app.dependency_overrides[get_call_source] = lambda: MemoryCallSource(CALLS)
+    app.dependency_overrides[get_call_repository] = lambda: InMemoryCallRepository(CALLS)
     app.dependency_overrides[get_today] = lambda: date(2026, 12, 8)
     assert client.post("/users/register", json=CREDENTIALS).status_code == 201
     assert client.post("/users/login", json=CREDENTIALS).status_code == 200
@@ -67,7 +68,7 @@ def with_profile(client, preferences=True):
 
 
 def test_calls_require_a_session(client):
-    app.dependency_overrides[get_call_source] = lambda: MemoryCallSource(CALLS)
+    app.dependency_overrides[get_call_repository] = lambda: InMemoryCallRepository(CALLS)
     assert client.get("/calls").status_code == 401
 
 
