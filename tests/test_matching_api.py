@@ -73,7 +73,7 @@ def test_calls_require_a_session(client):
 
 
 def test_without_a_profile_the_list_is_not_personalised(client, repos):
-    body = client.get("/calls").json()
+    body = client.get("/calls").json()["data"]
     assert [c["id"] for c in body] == ["10", "11", "12", "13"]  # closed calls are left out
     assert {c["score"] for c in body} == {None}
     assert {c["id"]: c["eligibility"] for c in body}["13"] == "MAYBE"
@@ -81,12 +81,20 @@ def test_without_a_profile_the_list_is_not_personalised(client, repos):
 
 def test_profile_ranks_the_list(client, repos):
     with_profile(client)
-    body = client.get("/calls").json()
+    body = client.get("/calls").json()["data"]
     assert [c["id"] for c in body] == ["11", "12", "13", "10"]
     assert [c["eligibility"] for c in body] == ["ELIGIBLE", "ELIGIBLE", "MAYBE", "NOT_ELIGIBLE"]
     assert body[0]["score"] > body[1]["score"]
     assert body[-1]["reasons"][0]["code"] == "REGION"
     assert body[-1]["reasons"][0]["outcome"] == "FAIL"
+
+
+def test_profile_ranks_all_calls_before_paging(client, repos):
+    with_profile(client)
+    first = client.get("/calls", params={"perPage": 2}).json()
+    second = client.get("/calls", params={"page": 2, "perPage": 2}).json()
+    assert [c["id"] for c in first["data"] + second["data"]] == ["11", "12", "13", "10"]
+    assert first["total"] == 4 and first["lastPage"] == 2
 
 
 def test_matches_hide_excluded_calls_by_default(client, repos):
@@ -126,7 +134,7 @@ def test_response_is_stable(client, repos):
 
 
 def test_list_carries_the_total_budget(client, repos):
-    body = client.get("/calls").json()
+    body = client.get("/calls").json()["data"]
     assert {c["budgetPln"] for c in body} == {50_000_000}
 
 

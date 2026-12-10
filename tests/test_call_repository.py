@@ -142,7 +142,7 @@ def logged_in(client):
 
 def ids(response) -> list[str]:
     assert response.status_code == 200, response.text
-    return sorted(call["id"] for call in response.json())
+    return sorted(call["id"] for call in response.json()["data"])
 
 
 def test_calls_endpoint_applies_the_panel_filters(logged_in):
@@ -153,6 +153,17 @@ def test_calls_endpoint_applies_the_panel_filters(logged_in):
     assert ids(logged_in.get("/calls", params={"eligibility": "MAYBE"})) == ["1", "2", "3", "4"]
     assert ids(logged_in.get("/calls", params={"eligibility": "ELIGIBLE"})) == []
     assert logged_in.get("/calls", params={"supportForm": "lottery"}).status_code == 422
+
+
+def test_calls_endpoint_pages(logged_in):
+    body = logged_in.get("/calls", params={"page": 2, "perPage": 3}).json()
+    assert [c["id"] for c in body["data"]] == ["4"]
+    assert (body["page"], body["perPage"], body["total"], body["lastPage"]) == (2, 3, 4, 2)
+    # The eligibility filter runs after the search, and the page is cut after it
+    body = logged_in.get("/calls", params={"eligibility": "MAYBE", "perPage": 3}).json()
+    assert ([c["id"] for c in body["data"]], body["total"]) == (["1", "2", "3"], 4)
+    assert logged_in.get("/calls", params={"page": 0}).status_code == 422
+    assert logged_in.get("/calls", params={"perPage": 101}).status_code == 422
 
 
 def test_unavailable_source_is_a_503(logged_in):

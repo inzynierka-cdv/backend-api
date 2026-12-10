@@ -150,11 +150,19 @@ def _call_out(call: CallFacts, match: MatchResult | None = None) -> CallOut:
     )
 
 
+class CallList(BaseModel):
+    data: list[CallOut]
+    page: int
+    perPage: int
+    total: int
+    lastPage: int
+
+
 SupportForm = Literal["GRANT", "LUMP_SUM", "CASCADE_GRANT", "LOAN", "VOUCHER", "OTHER"]
 Eligibility = Literal["ELIGIBLE", "MAYBE", "NOT_ELIGIBLE"]
 
 
-@router.get("", response_model=list[CallOut])
+@router.get("", response_model=CallList)
 def list_calls(
     q: str | None = Query(None, description="Część tytułu, bez rozróżniania wielkości liter"),
     region: str | None = Query(None, description="Województwo; nabory ogólnopolskie zawsze pasują"),
@@ -164,7 +172,9 @@ def list_calls(
     company: CompanyFacts | None = Depends(_company),
     calls_repo: CallRepository = Depends(get_call_repository),
     today: date = Depends(get_today),
-) -> list[CallOut]:
+    page: int = Query(1, ge=1, description="Numer strony, od 1; strona za ostatnią jest pusta"),
+    per_page: int = Query(20, ge=1, le=100, alias="perPage", description="Liczba naborów na stronie"),
+) -> CallList:
     calls = calls_repo.search(CallQuery(q=q, region=region, pkd=pkd, support_form=support_form))
     if company is None:
         calls.sort(key=lambda c: (c.closes_at is None, c.closes_at or date.max, c.id))
@@ -172,7 +182,13 @@ def list_calls(
     else:
         found = [_call_out(match.call, match) for match in rank(company, calls, today, settings.eur_pln_rate)]
     # Eligibility depends on the company, so it is filtered after matching, not in the repository
-    return [call for call in found if eligibility is None or call.eligibility == eligibility]
+    kept = [call for call in found if eligibility is None or call.eligibility == eligibility]
+    # Matching orders the whole list, so it can only be paged here, after ranking and filtering
+    start = (page - 1) * per_page
+    total = len(kept)
+    return CallList(
+        data=kept[start : start + per_page], page=page, perPage=per_page, total=total, lastPage=max(1, -(-total // per_page))
+    )
 
 
 @router.get("/matches", response_model=list[CallOut])
