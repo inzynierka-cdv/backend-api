@@ -1,6 +1,8 @@
 from datetime import date, datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field
+
+from app.companies.activity import profiles_for_pkd
 
 
 class Address(BaseModel):
@@ -32,3 +34,10 @@ class CompanyLookupResponse(BaseModel):
     pkd: list[Pkd] = []
     sources: list[str]
     fetched_at: datetime
+
+    @computed_field
+    @property
+    def activity_profiles(self) -> list[str]:
+        """Profiles the registry's PKD suggest, main code first. Derived, so cached lookups get them too."""
+        codes = sorted(self.pkd, key=lambda pkd: not pkd.primary)
+        return profiles_for_pkd([pkd.code for pkd in codes])

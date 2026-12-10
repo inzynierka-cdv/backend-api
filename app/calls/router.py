@@ -57,11 +57,18 @@ class CallDetailOut(CallOut):
     program: str | None
     measure: str | None
     description: str | None
+    # Text of the call's page on the institution's site, as fetched by the data pipeline
+    pageText: str | None = None
+    pageUrl: str | None = None
     status: str
     opensAt: str | None
     closesAt: str | None
     approximateDeadline: bool
     themes: list[str]
+    # How sure the pipeline is of `pkd`: 'inferred' means the model guessed them from the call's description
+    pkdConfidence: str | None = None
+    # Lines of business the call is for (app.companies.activity), guessed from its description
+    activityProfiles: list[str] = []
     groups: list[str]
     sources: list[str]
     forSme: bool | None
@@ -214,11 +221,15 @@ def call_detail(
         program=call.program,
         measure=call.measure,
         description=call.description,
+        pageText=call.page_text,
+        pageUrl=call.page_url,
         status=call.status,
         opensAt=call.opens_at.isoformat() if call.opens_at else None,
         closesAt=call.closes_at.isoformat() if call.closes_at else None,
         approximateDeadline=call.approximate_deadline,
         themes=list(call.themes),
+        pkdConfidence=call.pkd_confidence,
+        activityProfiles=list(call.activity_profiles),
         groups=list(call.groups),
         sources=list(call.sources),
         forSme=call.for_sme,

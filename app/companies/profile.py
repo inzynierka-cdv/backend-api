@@ -6,6 +6,7 @@ from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.companies.activity import ActivityProfile
 from app.companies.models import UserDetails
 from app.companies.size import estimate_size
 
@@ -28,6 +29,8 @@ class CompanyProfileIn(BaseModel):
     pkdMain: str = Field(min_length=1)
     # All PKD codes from the registry lookup; pkdMain is always stored among them
     pkd: list[str] = []
+    # Lines of business the company chose; the form suggests them from PKD, the user corrects them
+    activityProfiles: list[ActivityProfile] = []
     status: str | None = None
     vatStatus: str | None = None
     sources: list[str] = []
@@ -48,6 +51,11 @@ class CompanyProfileIn(BaseModel):
         # instead of rejecting the whole profile.
         codes = [code.strip().upper() for code in value if code and code.strip()]
         return list(dict.fromkeys(code for code in codes if _PKD.fullmatch(code)))
+
+    @field_validator("activityProfiles")
+    @classmethod
+    def unique_profiles(cls, value: list[str]) -> list[str]:
+        return list(dict.fromkeys(value))
 
     @model_validator(mode="after")
     def note_when_linked(self):
@@ -77,6 +85,7 @@ def to_profile(row: UserDetails) -> CompanyProfileOut:
         voivodeship=row.voivodeship,
         pkdMain=row.pkd_main,
         pkd=list(row.pkd or []),
+        activityProfiles=list(row.activity_profiles or []),
         status=row.status,
         vatStatus=row.vat_status,
         sources=list(row.sources or []),
@@ -107,6 +116,7 @@ def apply_profile(row: UserDetails, data: CompanyProfileIn) -> None:
     row.voivodeship = data.voivodeship
     row.pkd_main = data.pkdMain
     row.pkd = list(dict.fromkeys([data.pkdMain.strip().upper(), *data.pkd]))
+    row.activity_profiles = list(data.activityProfiles)
     row.sources = list(data.sources)
     row.fetched_at = data.fetchedAt
     row.started_on = data.startedOn or None

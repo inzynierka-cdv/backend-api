@@ -80,6 +80,21 @@ class TestLoaderApiCallRepository:
         assert loader(handler).search(CallQuery(q="  ", region="")) == []
         assert set(seen[0].url.params.keys()) == {"criteria"}
 
+    def test_detail_carries_the_page_and_the_model_facts(self):
+        detail = OFFER | {
+            "page_text": "Tekst strony",
+            "page_url": "https://example.test/strona",
+            "regions_confidence": "llm",
+            "pkd": ["03.12.Z"],
+            "pkd_confidence": "inferred",
+            "activity_profiles": ["FISHING", "AQUACULTURE"],
+            "activity_confidence": "inferred",
+        }
+        call = loader(lambda request: httpx.Response(200, json=detail)).get("42")
+        assert (call.page_text, call.page_url) == ("Tekst strony", "https://example.test/strona")
+        assert (call.regions_confidence, call.pkd_confidence) == ("llm", "inferred")
+        assert (call.activity_profiles, call.activity_confidence) == (("FISHING", "AQUACULTURE"), "inferred")
+
     def test_unknown_support_form_becomes_other(self):
         offer = {**OFFER, "support_form": None, "currency": "USD", "title": None}
         [call] = loader(lambda request: httpx.Response(200, json=[offer])).search(CallQuery())

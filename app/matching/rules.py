@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
 
+from app.companies.activity import ACTIVITY_PROFILES
 from app.matching.facts import CallFacts, CompanyFacts
 
 
@@ -41,6 +42,21 @@ class RuleResult:
 
 
 Rule = Callable[[CompanyFacts, CallFacts, date, float], RuleResult | None]
+
+# Facts a language model read from the call's text (confidence 'llm' in gold) may be wrong: they warn, never exclude.
+# 'inferred' is weaker still: the model guessed them from who may apply, the text does not state them.
+LLM = "llm"
+INFERRED = "inferred"
+READ_FROM_TEXT = " (odczytane z opisu naboru)"
+GUESSED_FROM_TEXT = " (oszacowane z opisu naboru)"
+
+
+def _strictness_of(confidence: str | None) -> str:
+    return SOFT if confidence in (LLM, INFERRED) else HARD
+
+
+def _labels(codes) -> str:
+    return ", ".join(ACTIVITY_PROFILES.get(code, code) for code in codes)
 
 SIZE_CODES = {"MICRO": "micro", "SMALL": "small", "MEDIUM": "medium", "LARGE": "large"}
 SIZE_LABELS = {"micro": "mikro", "small": "małe", "medium": "średnie", "large": "duże"}
@@ -149,33 +165,81 @@ def region_rule(company: CompanyFacts, call: CallFacts, today: date, rate: float
     voivodeship = company.target_voivodeship
     if not regions:
         return RuleResult("REGION", Outcome.UNKNOWN, "Źródło nie podaje obszaru naboru.", HARD, fit=0.3)
+    strictness = _strictness_of(call.regions_confidence)
+    read = READ_FROM_TEXT if strictness == SOFT else ""
     if voivodeship is None:
-        return RuleResult("REGION", Outcome.UNKNOWN, "Nie znamy województwa projektu.", HARD, fit=0.3)
+        return RuleResult("REGION", Outcome.UNKNOWN, "Nie znamy województwa projektu.", strictness, fit=0.3)
     if voivodeship in regions:
-        return RuleResult("REGION", Outcome.PASS, f"Nabór regionalny dla woj. {voivodeship}.", HARD, fit=1.0)
+        return RuleResult(
+            "REGION", Outcome.PASS, f"Nabór regionalny dla woj. {voivodeship}{read}.", strictness, fit=1.0
+        )
     if "country" in regions:
-        return RuleResult("REGION", Outcome.PASS, "Nabór ogólnopolski.", HARD, fit=0.7)
+        return RuleResult("REGION", Outcome.PASS, f"Nabór ogólnopolski{read}.", strictness, fit=0.7)
     if "eu" in regions:
-        return RuleResult("REGION", Outcome.PASS, "Nabór unijny, otwarty dla firm z całej UE.", HARD, fit=0.5)
+        return RuleResult(
+            "REGION", Outcome.PASS, f"Nabór unijny, otwarty dla firm z całej UE{read}.", strictness, fit=0.5
+        )
     listed = ", ".join(sorted(regions))
     return RuleResult(
-        "REGION", Outcome.FAIL, f"Nabór dla woj. {listed}; projekt jest w woj. {voivodeship}.", HARD, fit=0.0
+        "REGION", Outcome.FAIL, f"Nabór dla woj. {listed}{read}; projekt jest w woj. {voivodeship}.", strictness, fit=0.0
     )
 
 
 def pkd_rule(company: CompanyFacts, call: CallFacts, today: date, rate: float) -> RuleResult | None:
     if not call.pkd:
         return None  # no source publishes PKD yet: say nothing rather than add noise to every call
+    strictness = _strictness_of(call.pkd_confidence)
     if not company.pkd:
-        return RuleResult("PKD", Outcome.UNKNOWN, "Nie znamy kodów PKD firmy.", HARD)
+        return RuleResult("PKD", Outcome.UNKNOWN, "Nie znamy kodów PKD firmy.", strictness)
+    if call.pkd_confidence == INFERRED:
+        return _guessed_pkd(company, call)
+    read = READ_FROM_TEXT if strictness == SOFT else ""
     allowed = [_pkd_key(code) for code in call.pkd]
     for own in company.pkd:
         key = _pkd_key(own)
         if any(key.startswith(prefix) for prefix in allowed if prefix):
-            return RuleResult("PKD", Outcome.PASS, f"PKD {own} mieści się w zakresie naboru.", HARD)
+            return RuleResult("PKD", Outcome.PASS, f"PKD {own} mieści się w zakresie naboru{read}.", strictness)
     return RuleResult(
-        "PKD", Outcome.FAIL, f"Nabór dla PKD {', '.join(call.pkd)}; firma ma {', '.join(company.pkd)}.", HARD
+        "PKD",
+        Outcome.FAIL,
+        f"Nabór dla PKD {', '.join(call.pkd)}{read}; firma ma {', '.join(company.pkd)}.",
+        strictness,
     )
+
+
+def _guessed_pkd(company: CompanyFacts, call: CallFacts) -> RuleResult:
+    """A guessed code is only as good as its division: "03.12.Z" means "fishing", not that subclass.
+    No match only informs, since the line of business is the ACTIVITY rule's question."""
+    divisions = {_pkd_key(code)[:2] for code in call.pkd}
+    for own in company.pkd:
+        if _pkd_key(own)[:2] in divisions:
+            return RuleResult("PKD", Outcome.PASS, f"PKD {own} pasuje do branży naboru{GUESSED_FROM_TEXT}.", SOFT)
+    return RuleResult(
+        "PKD",
+        Outcome.INFO,
+        f"Nabór prawdopodobnie dla PKD {', '.join(call.pkd)}{GUESSED_FROM_TEXT}; firma ma {', '.join(company.pkd)}.",
+        SOFT,
+    )
+
+
+def activity_rule(company: CompanyFacts, call: CallFacts, today: date, rate: float) -> RuleResult | None:
+    """Does the company work in the line of business the call is for? Soft: the call's side is a guess."""
+    if not call.activity_profiles:
+        return None  # open to any line of business, or nobody could tell
+    guessed = GUESSED_FROM_TEXT if call.activity_confidence == INFERRED else ""
+    if not company.activity_profiles:
+        return RuleResult("ACTIVITY", Outcome.UNKNOWN, "Nie znamy profilu działalności firmy.", SOFT)
+    common = [code for code in company.activity_profiles if code in call.activity_profiles]
+    if not common:
+        return RuleResult(
+            "ACTIVITY",
+            Outcome.FAIL,
+            f"Nabór dla: {_labels(call.activity_profiles)}{guessed}; firma: {_labels(company.activity_profiles)}.",
+            SOFT,
+            fit=0.0,
+        )
+    fit = 0.6 + 0.4 * len(common) / len(call.activity_profiles)
+    return RuleResult("ACTIVITY", Outcome.PASS, f"Branża pasuje: {_labels(common)}{guessed}.", SOFT, fit=fit)
 
 
 def group_rule(company: CompanyFacts, call: CallFacts, today: date, rate: float) -> RuleResult | None:
@@ -341,6 +405,7 @@ RULES: tuple[Rule, ...] = (
     size_rule,
     region_rule,
     pkd_rule,
+    activity_rule,
     group_rule,
     exclusions_rule,
     incentive_rule,
