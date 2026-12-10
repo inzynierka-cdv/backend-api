@@ -105,3 +105,28 @@ def test_profile_drops_a_malformed_pkd_instead_of_failing(client):
     saved = client.put("/companies/me", json={**PROFILE, "pkd": ["informatyka", "6202Z"]})
     assert saved.status_code == 200
     assert saved.json()["pkd"] == ["62.01.Z", "6202Z"]
+
+
+def test_profile_keeps_the_chosen_activity_profiles(client):
+    repo = MemoryProfileRepository()
+    app.dependency_overrides[get_profile_repo] = lambda: repo
+    login(client)
+    saved = client.put("/companies/me", json={**PROFILE, "activityProfiles": ["IT", "RESEARCH", "IT"]})
+    assert saved.status_code == 200
+    assert saved.json()["activityProfiles"] == ["IT", "RESEARCH"]
+    assert client.get("/companies/me").json()["activityProfiles"] == ["IT", "RESEARCH"]
+
+
+def test_unknown_activity_profile_is_rejected(client):
+    app.dependency_overrides[get_profile_repo] = lambda: MemoryProfileRepository()
+    login(client)
+    assert client.put("/companies/me", json={**PROFILE, "activityProfiles": ["SPACE_MINING"]}).status_code == 422
+
+
+def test_sql_repository_stores_activity_profiles():
+    engine = create_engine("sqlite://")
+    UserDetails.__table__.create(engine)
+    repo = SqlProfileRepository(sessionmaker(bind=engine, expire_on_commit=False))
+    user_id = uuid.uuid4()
+    repo.upsert(user_id, CompanyProfileIn(**PROFILE, activityProfiles=["AQUACULTURE", "FISHING"]))
+    assert repo.get(user_id).activityProfiles == ["AQUACULTURE", "FISHING"]

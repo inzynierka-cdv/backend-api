@@ -30,6 +30,9 @@ def get_sessionmaker() -> sessionmaker | None:
         connection.exec_driver_sql(
             "ALTER TABLE user_details ADD COLUMN IF NOT EXISTS started_on VARCHAR(10)"
         )
+        connection.exec_driver_sql(
+            "ALTER TABLE user_details ADD COLUMN IF NOT EXISTS activity_profiles JSON NOT NULL DEFAULT '[]'"
+        )
     UserPreferences.__table__.create(bind=engine, checkfirst=True)
     ShortlistItem.__table__.create(bind=engine, checkfirst=True)
     _sessions = sessionmaker(bind=engine, expire_on_commit=False)

@@ -8,6 +8,7 @@ from app.matching.engine import (
     MAYBE,
     NOT_ELIGIBLE,
     NOT_ELIGIBLE_MAX_SCORE,
+    confidence_fit,
     evaluate,
     rank,
     verdict,
@@ -18,6 +19,7 @@ from app.matching.rules import (
     SOFT,
     Outcome,
     RuleResult,
+    activity_rule,
     amount_rule,
     de_minimis_rule,
     deadline_rule,
@@ -144,6 +146,13 @@ class TestRegion:
         company = replace(COMPANY, project=None)
         assert run(region_rule, company=company).outcome == Outcome.PASS
 
+    def test_a_region_read_by_the_model_only_warns(self):
+        call = replace(CALL, regions=("lubelskie",), regions_confidence="llm")
+        result = run(region_rule, call=call)
+        assert (result.outcome, result.strictness) == (Outcome.FAIL, SOFT)
+        assert "odczytane z opisu naboru" in result.message
+        assert evaluate(COMPANY, call, TODAY, RATE).eligibility != NOT_ELIGIBLE
+
 
 class TestPkd:
     def test_silent_when_the_call_has_no_pkd(self):
@@ -156,6 +165,66 @@ class TestPkd:
     def test_other_pkd_excludes(self):
         result = run(pkd_rule, call=replace(CALL, pkd=("10.71",)))
         assert (result.outcome, result.strictness) == (Outcome.FAIL, HARD)
+
+    def test_pkd_read_by_the_model_only_warns(self):
+        result = run(pkd_rule, call=replace(CALL, pkd=("10.71",), pkd_confidence="llm"))
+        assert (result.outcome, result.strictness) == (Outcome.FAIL, SOFT)
+
+    def test_guessed_pkd_matches_by_division(self):
+        result = run(pkd_rule, call=replace(CALL, pkd=("62.02.Z",), pkd_confidence="inferred"))
+        assert (result.outcome, result.strictness) == (Outcome.PASS, SOFT)
+        assert "oszacowane" in result.message
+
+    def test_guessed_pkd_of_another_division_only_informs(self):
+        result = run(pkd_rule, call=replace(CALL, pkd=("03.12.Z",), pkd_confidence="inferred"))
+        assert (result.outcome, result.strictness) == (Outcome.INFO, SOFT)
+
+
+FISHING_CALL = replace(CALL, activity_profiles=("FISHING", "AQUACULTURE"), activity_confidence="inferred")
+
+
+class TestActivity:
+    def test_silent_when_the_call_is_for_any_line_of_business(self):
+        assert run(activity_rule) is None
+
+    def test_unknown_when_the_company_has_no_profile(self):
+        result = run(activity_rule, company=replace(COMPANY, activity_profiles=()), call=FISHING_CALL)
+        assert (result.outcome, result.strictness) == (Outcome.UNKNOWN, SOFT)
+
+    def test_shared_line_of_business_passes_and_scores(self):
+        fish_farm = replace(COMPANY, activity_profiles=("AQUACULTURE",))
+        result = run(activity_rule, company=fish_farm, call=FISHING_CALL)
+        assert (result.outcome, result.fit) == (Outcome.PASS, pytest.approx(0.8))
+        assert "Akwakultura" in result.message
+
+    def test_another_line_of_business_warns_but_never_excludes(self):
+        software_house = replace(COMPANY, activity_profiles=("IT",))
+        result = run(activity_rule, company=software_house, call=FISHING_CALL)
+        assert (result.outcome, result.strictness, result.fit) == (Outcome.FAIL, SOFT, 0.0)
+        assert "oszacowane z opisu naboru" in result.message
+        match = evaluate(software_house, FISHING_CALL, TODAY, RATE)
+        assert match.eligibility == MAYBE
+
+    def test_the_right_line_of_business_ranks_higher(self):
+        it_call = replace(CALL, id="it", activity_profiles=("IT",), activity_confidence="inferred")
+        fish = replace(FISHING_CALL, id="fish")
+        software_house = replace(COMPANY, activity_profiles=("IT",))
+        assert [m.call.id for m in rank(software_house, [fish, it_call], TODAY, RATE)] == ["it", "fish"]
+
+
+class TestConfidence:
+    def test_size_read_by_the_model_costs_less_than_a_regex_guess(self):
+        llm_sizes = tuple(replace(c, strictness=SOFT, confidence="llm") for c in SME)
+        stated = confidence_fit(CALL, [RuleResult("SIZE", Outcome.PASS, ""), RuleResult("REGION", Outcome.PASS, "")])
+        by_llm = confidence_fit(
+            replace(CALL, criteria=llm_sizes, for_sme_origin="heuristic"),
+            [RuleResult("SIZE", Outcome.PASS, ""), RuleResult("REGION", Outcome.PASS, "")],
+        )
+        by_regex = confidence_fit(
+            replace(CALL, for_sme_origin="heuristic"),
+            [RuleResult("SIZE", Outcome.PASS, ""), RuleResult("REGION", Outcome.PASS, "")],
+        )
+        assert stated > by_llm > by_regex
 
 
 class TestGroup:

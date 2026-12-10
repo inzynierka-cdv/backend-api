@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 from datetime import date
 
+from app.companies.activity import profiles_for_pkd
 from app.companies.profile import CompanyProfileOut
 from app.preferences.store import PreferencesIn
 
@@ -28,6 +29,9 @@ class CallFacts:
     program: str | None = None
     measure: str | None = None
     description: str | None = None
+    # Readable text of the call's own page; read only for one call, the list leaves it out
+    page_text: str | None = None
+    page_url: str | None = None
     sources: tuple[str, ...] = ()
     # Total allocation of the call (all projects together), always in PLN
     budget_pln: float | None = None
@@ -41,7 +45,14 @@ class CallFacts:
     amount_max: float | None = None
     currency: str = "PLN"
     regions: tuple[str, ...] = ()
+    # 'llm' when a language model read the value from the call's text: its rule only warns, never excludes
+    regions_confidence: str | None = None
+    # 'inferred' when the model guessed the codes from who may apply: compared by division, never excludes
     pkd: tuple[str, ...] = ()
+    pkd_confidence: str | None = None
+    # Lines of business the call is for (app.companies.activity); today always the model's guess ('inferred')
+    activity_profiles: tuple[str, ...] = ()
+    activity_confidence: str | None = None
     themes: tuple[str, ...] = ()
     groups: tuple[str, ...] = ()
     url: str = ""
@@ -76,6 +87,8 @@ class CompanyFacts:
     size: str | None  # MICRO | SMALL | MEDIUM | LARGE
     voivodeship: str | None
     pkd: tuple[str, ...] = ()
+    # Chosen by the company, or derived from its PKD when it chose none
+    activity_profiles: tuple[str, ...] = ()
     started_on: date | None = None
     has_linked_enterprises: bool = False
     project: ProjectFacts | None = field(default=None)
@@ -123,10 +136,12 @@ def project_facts(preferences: PreferencesIn) -> ProjectFacts:
 
 def company_facts(profile: CompanyProfileOut, preferences: PreferencesIn | None = None) -> CompanyFacts:
     codes = [profile.pkdMain, *profile.pkd]
+    pkd = tuple(dict.fromkeys(code.strip().upper() for code in codes if code and code.strip()))
     return CompanyFacts(
         size=profile.sizeCategory or None,
         voivodeship=_norm(profile.voivodeship),
-        pkd=tuple(dict.fromkeys(code.strip().upper() for code in codes if code and code.strip())),
+        pkd=pkd,
+        activity_profiles=tuple(profile.activityProfiles or profiles_for_pkd(pkd)),
         started_on=_date(profile.startedOn),
         has_linked_enterprises=profile.hasLinkedEnterprises,
         project=None if preferences is None else project_facts(preferences),

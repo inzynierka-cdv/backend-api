@@ -27,6 +27,8 @@ class UserDetails(Base):
     pkd_main: Mapped[str] = mapped_column(String(20), nullable=False)
     pkd: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     sources: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    # Lines of business the company chose (app.companies.activity); empty: the matcher derives them from PKD
+    activity_profiles: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     started_on: Mapped[str | None] = mapped_column(String(10))
 

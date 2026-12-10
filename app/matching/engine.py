@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from app.matching.facts import CallFacts, CompanyFacts
-from app.matching.rules import HARD, RULES, Outcome, Rule, RuleResult
+from app.matching.rules import HARD, LLM, RULES, Outcome, Rule, RuleResult
 
 ELIGIBLE = "ELIGIBLE"
 MAYBE = "MAYBE"
@@ -23,6 +23,7 @@ KEY_RULES = ("SIZE", "REGION")
 # Relevance weights. Only rules that returned a fit take part; the rest of the weight is spread over them.
 WEIGHTS: dict[str, float] = {
     "THEME": 35,
+    "ACTIVITY": 20,
     "SUPPORT_FORM": 15,
     "AMOUNT": 15,
     "REGION": 10,
@@ -33,12 +34,15 @@ WEIGHTS: dict[str, float] = {
 # A call the company cannot apply for never outranks one it can, whatever its theme.
 NOT_ELIGIBLE_MAX_SCORE = 20
 HEURISTIC_SIZE_PENALTY = 0.25
+# A model reading the call's text is wrong less often than a regex, so it costs less certainty
+LLM_SIZE_PENALTY = 0.1
 
 CODE_ORDER = (
     "STATUS",
     "SIZE",
     "REGION",
     "PKD",
+    "ACTIVITY",
     "GROUP",
     "EXCLUSIONS",
     "INCENTIVE",
@@ -83,11 +87,15 @@ def verdict(results: Iterable[RuleResult]) -> str:
 
 
 def confidence_fit(call: CallFacts, results: Iterable[RuleResult]) -> float:
-    """Share of the key questions we could actually answer, lowered when the size came from a regex."""
+    """Share of the key questions we could actually answer, lowered when the size was not stated outright."""
     by_code = {r.code: r for r in results}
     answered = sum(1 for code in KEY_RULES if code in by_code and by_code[code].outcome != Outcome.UNKNOWN)
     fit = answered / len(KEY_RULES)
-    if call.for_sme_origin == "heuristic":
+    size_confidences = {c.confidence for c in call.criteria_for("SIZE")}
+    if size_confidences == {LLM}:
+        # gold keeps one confidence per code: these sizes come from the model, whatever the SME flag says
+        fit -= LLM_SIZE_PENALTY
+    elif call.for_sme_origin == "heuristic":
         fit -= HEURISTIC_SIZE_PENALTY
     return min(1.0, max(0.0, fit))
 

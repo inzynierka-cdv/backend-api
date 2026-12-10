@@ -36,6 +36,8 @@ BASE = CallFacts(
     program="FENG",
     measure="2.29",
     description="Wsparcie cyfryzacji",
+    page_text="Bony na cyfryzację\n\n• mikroprzedsiębiorstwa",
+    page_url="https://example.test/0/strona",
     sources=("portal", "xlsx"),
     budget_pln=50_000_000,
 )
@@ -144,7 +146,14 @@ def test_detail_without_a_profile_has_no_rules(client, repos):
     assert (body["program"], body["measure"], body["budgetPln"]) == ("FENG", "2.29", 50_000_000)
     assert (body["opensAt"], body["closesAt"], body["status"]) == ("2026-11-01", "2027-03-31", "open")
     assert body["sources"] == ["portal", "xlsx"]
+    assert body["pageText"] == "Bony na cyfryzację\n\n• mikroprzedsiębiorstwa"
+    assert body["pageUrl"] == "https://example.test/0/strona"
     assert (body["score"], body["rules"]) == (None, [])
+
+
+def test_the_list_leaves_the_page_text_out(client, repos):
+    body = client.get("/calls").json()
+    assert all("pageText" not in call for call in body)
 
 
 def test_detail_with_a_profile_explains_the_match(client, repos):
@@ -158,3 +167,24 @@ def test_detail_with_a_profile_explains_the_match(client, repos):
 def test_detail_opens_a_closed_call_and_404s_an_unknown_one(client, repos):
     assert client.get("/calls/14").json()["status"] == "closed"
     assert client.get("/calls/999").status_code == 404
+
+
+def test_detail_shows_the_guessed_line_of_business(client, repos):
+    fishing = replace(
+        BASE,
+        id="20",
+        pkd=("03.12.Z",),
+        pkd_confidence="inferred",
+        activity_profiles=("FISHING", "AQUACULTURE"),
+        activity_confidence="inferred",
+    )
+    app.dependency_overrides[get_call_repository] = lambda: InMemoryCallRepository([fishing])
+    body = client.get("/calls/20").json()
+    assert (body["activityProfiles"], body["pkdConfidence"]) == (["FISHING", "AQUACULTURE"], "inferred")
+
+    with_profile(client)  # PKD 62.01.Z: the matcher derives IT
+    body = client.get("/calls/20").json()
+    rules = {rule["code"]: rule for rule in body["rules"]}
+    assert (rules["ACTIVITY"]["outcome"], rules["ACTIVITY"]["strictness"]) == ("FAIL", "soft")
+    assert rules["PKD"]["outcome"] == "INFO"
+    assert body["eligibility"] == "MAYBE"
