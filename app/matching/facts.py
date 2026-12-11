@@ -59,6 +59,10 @@ class CallFacts:
     for_sme: bool | None = None
     for_sme_origin: str | None = None
     criteria: tuple[Criterion, ...] = ()
+    # Fields a language model read from the call's text ('llm') or guessed from it ('inferred'), as (field, kind)
+    # pairs keyed by the loader's names: institution, support_form, budget_pln, amount, regions, pkd,
+    # activity_profiles, themes, groups. The app marks these values as extracted by AI.
+    ai_fields: tuple[tuple[str, str], ...] = ()
 
     def criteria_for(self, code: str) -> tuple[Criterion, ...]:
         return tuple(c for c in self.criteria if c.code == code)

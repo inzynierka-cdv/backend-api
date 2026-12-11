@@ -32,6 +32,23 @@ class RuleOut(ReasonOut):
     fit: float | None
 
 
+AiField = Literal[
+    "institution", "supportForm", "budgetPln", "amount", "regions", "pkd", "activityProfiles", "themes", "groups"
+]
+# The loader's field names; 'amount' covers amountMin, amountMax and currency
+_AI_FIELDS: dict[str, AiField] = {
+    "institution": "institution",
+    "support_form": "supportForm",
+    "budget_pln": "budgetPln",
+    "amount": "amount",
+    "regions": "regions",
+    "pkd": "pkd",
+    "activity_profiles": "activityProfiles",
+    "themes": "themes",
+    "groups": "groups",
+}
+
+
 class CallOut(BaseModel):
     id: str
     title: str
@@ -51,6 +68,9 @@ class CallOut(BaseModel):
     # Present when the user has a company profile; null means the list is not personalised
     score: int | None = None
     reasons: list[ReasonOut] = []
+    # Fields whose value AI extracted from the call's text: 'llm' read it there, 'inferred' guessed it from the
+    # description. A field missing here came from the source itself.
+    aiFields: dict[AiField, Literal["llm", "inferred"]] = {}
 
 
 class CallDetailOut(CallOut):
@@ -154,6 +174,7 @@ def _call_out(call: CallFacts, match: MatchResult | None = None) -> CallOut:
         eligibility=match.eligibility if match else _fallback_eligibility(call.for_sme),
         score=match.score if match else None,
         reasons=[_reason(r) for r in match.reasons] if match else [],
+        aiFields={_AI_FIELDS[name]: kind for name, kind in call.ai_fields if name in _AI_FIELDS},
     )
 
 
