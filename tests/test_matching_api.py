@@ -177,10 +177,13 @@ def test_detail_shows_the_guessed_line_of_business(client, repos):
         pkd_confidence="inferred",
         activity_profiles=("FISHING", "AQUACULTURE"),
         activity_confidence="inferred",
+        ai_fields=(("pkd", "inferred"), ("activity_profiles", "inferred"), ("budget_pln", "llm"), ("new", "llm")),
     )
     app.dependency_overrides[get_call_repository] = lambda: InMemoryCallRepository([fishing])
     body = client.get("/calls/20").json()
     assert (body["activityProfiles"], body["pkdConfidence"]) == (["FISHING", "AQUACULTURE"], "inferred")
+    # The app's own field names; a field this backend does not know is left out
+    assert body["aiFields"] == {"pkd": "inferred", "activityProfiles": "inferred", "budgetPln": "llm"}
 
     with_profile(client)  # PKD 62.01.Z: the matcher derives IT
     body = client.get("/calls/20").json()

@@ -89,11 +89,14 @@ class TestLoaderApiCallRepository:
             "pkd_confidence": "inferred",
             "activity_profiles": ["FISHING", "AQUACULTURE"],
             "activity_confidence": "inferred",
+            "ai_fields": {"pkd": "inferred", "budget_pln": "llm", "regions": "guessed?"},
         }
         call = loader(lambda request: httpx.Response(200, json=detail)).get("42")
         assert (call.page_text, call.page_url) == ("Tekst strony", "https://example.test/strona")
         assert (call.regions_confidence, call.pkd_confidence) == ("llm", "inferred")
         assert (call.activity_profiles, call.activity_confidence) == (("FISHING", "AQUACULTURE"), "inferred")
+        # An unknown kind is dropped rather than shown as if AI had extracted the value
+        assert call.ai_fields == (("pkd", "inferred"), ("budget_pln", "llm"))
 
     def test_unknown_support_form_becomes_other(self):
         offer = {**OFFER, "support_form": None, "currency": "USD", "title": None}

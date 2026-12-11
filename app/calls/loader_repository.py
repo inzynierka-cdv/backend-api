@@ -10,6 +10,8 @@ from app.matching.facts import CallFacts, Criterion
 
 # Only the codes a rule reads. The rest (DEADLINE, REGION, AMOUNT...) already sit in the offer columns.
 CRITERIA_CODES = ("SIZE", "GROUP", "OWN_CONTRIBUTION")
+# What ai_fields may say about a field: read by the model from the text, or guessed from it
+AI_KINDS = ("llm", "inferred")
 
 
 class LoaderApiCallRepository:
@@ -89,6 +91,9 @@ def call_from_offer(offer: dict[str, Any]) -> CallFacts:
         url=offer.get("url") or "",
         for_sme=offer.get("for_sme"),
         for_sme_origin=offer.get("for_sme_origin"),
+        ai_fields=tuple(
+            (str(name), str(kind)) for name, kind in (offer.get("ai_fields") or {}).items() if kind in AI_KINDS
+        ),
         criteria=tuple(
             Criterion(
                 code=c["code"],
