@@ -51,3 +51,5 @@ Zmienne środowiskowe (wzór w `.env.example`):
 
 Push na `main` buduje obraz i wdraża go na `vm-api` (wspólny workflow z repo `deploy`). Na produkcji API jest
 dostępne pod `https://<host>/api/` za nginxem, razem z frontendem.
+
+
