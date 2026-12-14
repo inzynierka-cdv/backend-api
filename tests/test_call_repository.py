@@ -7,6 +7,7 @@ import pytest
 from app.calls.dependencies import get_call_repository
 from app.calls.loader_repository import CRITERIA_CODES, LoaderApiCallRepository
 from app.calls.repository import CallQuery, CallSourceUnavailable, InMemoryCallRepository
+from app.core.config import settings
 from app.main import app
 from app.matching.facts import CallFacts, Criterion
 from tests.test_matching_api import CREDENTIALS
@@ -94,6 +95,31 @@ class TestLoaderApiCallRepository:
         assert (call.page_text, call.page_url) == ("Tekst strony", "https://example.test/strona")
         assert (call.regions_confidence, call.pkd_confidence) == ("llm", "inferred")
         assert (call.activity_profiles, call.activity_confidence) == (("FISHING", "AQUACULTURE"), "inferred")
+
+    def test_regulamin_facts_warn_until_the_gate_is_passed(self, monkeypatch):
+        document = OFFER | {
+            "regions_confidence": "document",
+            "pkd_confidence": "document",
+            "criteria": [
+                {"code": "SIZE", "operator": "flag", "value_text": "no", "strictness": "hard", "confidence": "document",
+                 "evidence": "Wnioskodawcą może być wyłącznie JST", "document_url": "https://example.test/r.pdf"},
+                {"code": "GROUP", "operator": "in", "value_text": "startup", "strictness": "hard",
+                 "confidence": "column"},
+            ],
+        }
+
+        def call():
+            return loader(lambda request: httpx.Response(200, json=document)).get("42")
+
+        monkeypatch.setattr(settings, "document_facts_hard", False)
+        gated = call()
+        assert (gated.regions_confidence, gated.pkd_confidence) == ("llm", "llm")
+        assert [(c.strictness, c.confidence) for c in gated.criteria] == [("soft", "document"), ("hard", "column")]
+
+        monkeypatch.setattr(settings, "document_facts_hard", True)
+        bound = call()
+        assert (bound.regions_confidence, bound.pkd_confidence) == ("document", "document")
+        assert [(c.strictness, c.confidence) for c in bound.criteria] == [("hard", "document"), ("hard", "column")]
 
     def test_unknown_support_form_becomes_other(self):
         offer = {**OFFER, "support_form": None, "currency": "USD", "title": None}

@@ -7,10 +7,13 @@ from typing import Any
 import httpx
 
 from app.calls.repository import SUPPORT_FORMS, CallQuery, CallSourceUnavailable
+from app.core.config import settings
 from app.matching.facts import CallFacts, Criterion
 
 # Only the codes a rule reads. The rest (DEADLINE, REGION, AMOUNT...) already sit in the offer columns.
 CRITERIA_CODES = ("SIZE", "GROUP", "OWN_CONTRIBUTION")
+# The loader's confidence for a fact its model quoted from the call's regulamin or criteria
+DOCUMENT = "document"
 
 
 class LoaderApiCallRepository:
@@ -61,6 +64,29 @@ def _texts(value: list[Any] | None) -> tuple[str, ...]:
     return tuple(str(item) for item in value or () if item)
 
 
+def _bound(confidence: str | None) -> str | None:
+    """A fact quoted from the regulamin binds only behind the evaluation gate; until then it counts as read by AI."""
+    if confidence == DOCUMENT and not settings.document_facts_hard:
+        return "llm"
+    return confidence
+
+
+def _criterion(c: dict[str, Any]) -> Criterion:
+    confidence = c.get("confidence") or "column"
+    strictness = c.get("strictness") or "hard"
+    if confidence == DOCUMENT and not settings.document_facts_hard:
+        strictness = "soft"
+    return Criterion(
+        code=c["code"],
+        operator=c["operator"],
+        value_text=c.get("value_text"),
+        value_num=_money(c.get("value_num")),
+        value_num_to=_money(c.get("value_num_to")),
+        strictness=strictness,
+        confidence=confidence,
+    )
+
+
 def call_from_offer(offer: dict[str, Any]) -> CallFacts:
     support_form = (offer.get("support_form") or "").upper()
     currency = (offer.get("currency") or "PLN").strip().upper()
@@ -85,9 +111,9 @@ def call_from_offer(offer: dict[str, Any]) -> CallFacts:
         amount_max=_money(offer.get("amount_max")),
         currency=currency if currency in {"PLN", "EUR"} else "PLN",
         regions=_texts(offer.get("regions")),
-        regions_confidence=offer.get("regions_confidence"),
+        regions_confidence=_bound(offer.get("regions_confidence")),
         pkd=_texts(offer.get("pkd")),
-        pkd_confidence=offer.get("pkd_confidence"),
+        pkd_confidence=_bound(offer.get("pkd_confidence")),
         activity_profiles=_texts(offer.get("activity_profiles")),
         activity_confidence=offer.get("activity_confidence"),
         themes=_texts(offer.get("themes")),
@@ -95,16 +121,5 @@ def call_from_offer(offer: dict[str, Any]) -> CallFacts:
         url=offer.get("url") or "",
         for_sme=offer.get("for_sme"),
         for_sme_origin=offer.get("for_sme_origin"),
-        criteria=tuple(
-            Criterion(
-                code=c["code"],
-                operator=c["operator"],
-                value_text=c.get("value_text"),
-                value_num=_money(c.get("value_num")),
-                value_num_to=_money(c.get("value_num_to")),
-                strictness=c.get("strictness") or "hard",
-                confidence=c.get("confidence") or "column",
-            )
-            for c in offer.get("criteria") or ()
-        ),
+        criteria=tuple(_criterion(c) for c in offer.get("criteria") or ()),
     )

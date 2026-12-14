@@ -31,6 +31,11 @@ class Settings(BaseSettings):
     # from NBP, so that matching stays deterministic and reproducible.
     eur_pln_rate: float = 4.30
 
+    # Facts the loader's model quoted from a call's regulamin or criteria (confidence 'document') exclude a call only
+    # when this is on. Switch it on once the extraction evaluation passes its gate for document facts
+    # (loader-api: python -m scripts.eval_extraction score); until then they warn like any model fact.
+    document_facts_hard: bool = False
+
     cookie_name: str = "access_token"
     cookie_secure: bool = False  # na produkcji (HTTPS) ustaw True
 
