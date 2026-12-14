@@ -43,6 +43,10 @@ class CallRepository(Protocol):
         """One call by id, closed ones included: a saved or shared link must still open."""
         ...
 
+    def aliases(self, call_ids: list[str]) -> dict[str, str]:
+        """Of these ids, those whose call was merged into another, mapped to the id it answers under now."""
+        ...
+
 
 def pkd_prefix(value: str) -> str:
     """'62.01' and '6201' mean the same code."""
@@ -67,11 +71,15 @@ def matches(call: CallFacts, query: CallQuery) -> bool:
 class InMemoryCallRepository:
     """For tests and local work without loader-api."""
 
-    def __init__(self, calls: list[CallFacts] | None = None) -> None:
+    def __init__(self, calls: list[CallFacts] | None = None, merged: dict[str, str] | None = None) -> None:
         self.calls = list(calls or [])
+        self.merged = dict(merged or {})
 
     def search(self, query: CallQuery) -> list[CallFacts]:
         return [call for call in self.calls if call.status != "closed" and matches(call, query)]
 
     def get(self, call_id: str) -> CallFacts | None:
         return next((call for call in self.calls if call.id == call_id), None)
+
+    def aliases(self, call_ids: list[str]) -> dict[str, str]:
+        return {call_id: self.merged[call_id] for call_id in call_ids if call_id in self.merged}

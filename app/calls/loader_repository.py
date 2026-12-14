@@ -1,4 +1,5 @@
-"""CallRepository backed by loader-api (`GET /offers`, `GET /offers/{id}`), which serves the gold marts."""
+"""CallRepository backed by loader-api (`GET /offers`, `GET /offers/{id}`, `GET /offers/aliases`), which serves the gold
+marts."""
 
 from datetime import date
 from typing import Any
@@ -31,6 +32,11 @@ class LoaderApiCallRepository:
     def get(self, call_id: str) -> CallFacts | None:
         offer = self._get(f"/offers/{call_id}", {"criteria": list(CRITERIA_CODES)}, missing_ok=True)
         return None if offer is None else call_from_offer(offer)
+
+    def aliases(self, call_ids: list[str]) -> dict[str, str]:
+        # The loader merges offers that turn out to be one call and keeps the old ids as aliases
+        rows = self._get("/offers/aliases", {"ids": call_ids})
+        return {str(row["alias_id"]): str(row["offer_id"]) for row in rows}
 
     def _get(self, path: str, params: dict[str, Any], missing_ok: bool = False) -> Any:
         try:

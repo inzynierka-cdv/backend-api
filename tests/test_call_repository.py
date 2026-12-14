@@ -108,6 +108,22 @@ class TestLoaderApiCallRepository:
         assert repo.get("42").id == "42"
         assert repo.get("7") is None
 
+    def test_aliases_send_the_saved_ids_and_map_them_to_the_new_ones(self):
+        requests: list[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            requests.append(request)
+            return httpx.Response(200, json=[{"alias_id": "263", "offer_id": "94"}])
+
+        assert loader(handler).aliases(["263", "7"]) == {"263": "94"}
+        assert requests[0].url.path == "/offers/aliases"
+        assert requests[0].url.params.get_list("ids") == ["263", "7"]
+
+    def test_aliases_from_a_loader_without_them_are_unavailable(self):
+        # An older loader takes "aliases" for an offer id and answers 404
+        with pytest.raises(CallSourceUnavailable):
+            loader(lambda request: httpx.Response(404)).aliases(["263"])
+
     @pytest.mark.parametrize(
         "handler",
         [

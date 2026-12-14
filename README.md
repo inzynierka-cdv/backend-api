@@ -45,7 +45,7 @@ python -m scripts.eval_matching score tests/eval/offers_snapshot.json tests/eval
 | `/users` | rejestracja, logowanie (hasło, Google), wylogowanie, `/me` (szczegóły w [README google-outh.md](README%20google-outh.md)) |
 | `/companies` | `GET /lookup` (NIP/REGON/KRS w rejestrach), `GET/PUT/DELETE /me` |
 | `/preferences` | `GET/PUT /me` – opis projektu i kryteria |
-| `/shortlist` | zapisane nabory |
+| `/shortlist` | zapisane nabory; nabór scalony z innym (ten sam nabór z dwóch źródeł) wraca pod nowym id |
 | `/calls` | lista naborów z dopasowaniem, `/matches`, `/{id}`, `/{id}/match` |
 | `/health` | healthcheck |
 
