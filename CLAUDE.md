@@ -14,6 +14,7 @@ docker compose up --build              # api on :8080 (--reload), Postgres 17 on
 pip install -r requirements-dev.txt    # tests run on the host, not in the image
 python -m pytest tests                 # all tests
 python -m pytest tests/test_matching_rules.py -k region
+python -m scripts.eval_matching score tests/eval/offers_snapshot.json tests/eval/match_labels.csv   # matcher vs labels
 ```
 
 - Docs: http://localhost:8080/docs, schema: `/openapi.json` (the frontend generates types from it with `npm run api:gen`).
@@ -29,6 +30,7 @@ One package per domain under `app/`, each with `router.py` and, where needed, `s
 - `shortlist/` – calls the user saved.
 - `calls/` – `/calls` (list with matching, paged), `/calls/matches`, `/calls/{id}`, `/calls/{id}/match`. `repository.py` defines `CallRepository` / `CallQuery` / `CallFacts`; `loader_repository.py` is the only implementation (HTTP to loader-api). A search engine could replace it behind the same interface.
 - `matching/` – deterministic rule engine (`rules.py`, `engine.py`, `facts.py`): eligibility (`ELIGIBLE` / `MAYBE` / `NOT_ELIGIBLE`) comes only from rule outcomes; a 0–100 score ranks calls with the same eligibility. `SIZE` and `REGION` are key rules (UNKNOWN there blocks `ELIGIBLE`). The same inputs and `today` must always give the same output, so EUR→PLN is a fixed config value (`EUR_PLN_RATE`), not fetched.
+- `scripts/eval_matching.py` – offline evaluation of the matcher: a frozen `/offers` snapshot (with its `today`), six companies in `tests/eval/personas.json`, and calls labelled by hand per company (`eligible`: may it apply, `fits`: does the call pay for its project). It reports the confusion matrix of verdict against label, false exclusions (target 0), precision@10 and how often a key rule is UNKNOWN. Candidates to label hide the matcher's verdict; a rerun adds only new pairs and keeps the labels.
 
 ## Things that are easy to get wrong
 
