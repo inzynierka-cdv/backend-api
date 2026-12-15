@@ -5,6 +5,7 @@ from datetime import date
 
 from app.companies.activity import profiles_for_pkd
 from app.companies.profile import CompanyProfileOut
+from app.matching.taxonomy import applicant_types
 from app.preferences.store import PreferencesIn
 
 
@@ -19,6 +20,26 @@ class Criterion:
     value_num_to: float | None = None
     strictness: str = "hard"
     confidence: str = "column"
+    # The quote the loader's model read the fact from, and the regulamin it is in ('document' facts)
+    evidence: str | None = None
+    document_url: str | None = None
+
+
+@dataclass(frozen=True)
+class Area:
+    """A place narrower than a voivodeship where the project must be (gold.mart_offer.areas)."""
+
+    name: str
+    kind: str
+    # TERYT code prefixes the place covers; empty when the loader could not resolve the name
+    units: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class CallDocument:
+    role: str  # regulation | criteria
+    title: str | None
+    url: str
 
 
 @dataclass(frozen=True)
@@ -50,6 +71,9 @@ class CallFacts:
     # 'inferred' when the model guessed the codes from who may apply: compared by division, never excludes
     pkd: tuple[str, ...] = ()
     pkd_confidence: str | None = None
+    # Codes the call rules out; never a guess
+    pkd_excluded: tuple[str, ...] = ()
+    pkd_excluded_confidence: str | None = None
     # Lines of business the call is for (app.companies.activity); today always the model's guess ('inferred')
     activity_profiles: tuple[str, ...] = ()
     activity_confidence: str | None = None
@@ -59,6 +83,20 @@ class CallFacts:
     for_sme: bool | None = None
     for_sme_origin: str | None = None
     criteria: tuple[Criterion, ...] = ()
+    # The official call number (FENG.01.01-IP.01-004/26), when a source or the call's page states it
+    call_code: str | None = None
+    # competitive | non_competitive | rolling; None when no source states it
+    selection_mode: str | None = None
+    # Who may apply (app.matching.taxonomy.BENEFICIARY_TYPES) and how it is known ('source_filter', 'document', 'llm')
+    beneficiaries: tuple[str, ...] = ()
+    beneficiaries_confidence: str | None = None
+    # What the project's money may be spent on (app.matching.taxonomy.COST_TYPES)
+    cost_types: tuple[str, ...] = ()
+    cost_types_confidence: str | None = None
+    areas: tuple[Area, ...] = ()
+    areas_confidence: str | None = None
+    # The regulamin and criteria the loader's model read
+    documents: tuple[CallDocument, ...] = ()
 
     def criteria_for(self, code: str) -> tuple[Criterion, ...]:
         return tuple(c for c in self.criteria if c.code == code)
@@ -80,6 +118,19 @@ class ProjectFacts:
     recovery_order_pending: str = "UNKNOWN"
     tax_or_zus_arrears: str = "UNKNOWN"
     sanctions_links: str = "UNKNOWN"
+    planned_start: date | None = None
+    # TERYT code of the municipality where the project is carried out (TERC, 7 digits)
+    teryt: str | None = None
+    # PKD of the project's activity, when it differs from the company's
+    pkd: tuple[str, ...] = ()
+    cost_types: tuple[str, ...] = ()
+    total_cost_pln: float | None = None
+    rd_scope: str | None = None  # NONE | RD_WORKS | RD_IMPLEMENTATION
+    trl: int | None = None
+    partners: str | None = None  # NO | DOMESTIC | INTERNATIONAL
+    research_partner: str = "UNKNOWN"
+    specialisations: tuple[str, ...] = ()
+    ris_fit: str = "UNKNOWN"
 
 
 @dataclass(frozen=True)
@@ -92,6 +143,13 @@ class CompanyFacts:
     started_on: date | None = None
     has_linked_enterprises: bool = False
     project: ProjectFacts | None = field(default=None)
+    # TERYT code of the seat's municipality (TERC, 7 digits)
+    seat_teryt: str | None = None
+    # Beneficiary types the company falls into (app.matching.taxonomy.applicant_types)
+    applicant_types: tuple[str, ...] = ("enterprise",)
+    # Maximum regional investment aid where the project is, for this company's size, in percent (the loader's aid
+    # map). Filled by the caller, which may ask the loader; None when unknown or when the place gets no regional aid.
+    regional_aid_percent: float | None = None
 
     @property
     def target_voivodeship(self) -> str | None:
@@ -99,6 +157,20 @@ class CompanyFacts:
         if self.project is not None and self.project.voivodeship:
             return self.project.voivodeship
         return self.voivodeship
+
+    @property
+    def target_teryt(self) -> str | None:
+        """The project's municipality, else the seat's: most projects are carried out at the seat."""
+        if self.project is not None and self.project.teryt:
+            return self.project.teryt
+        return self.seat_teryt
+
+    @property
+    def target_pkd(self) -> tuple[str, ...]:
+        """Calls that list PKD mean the project's activity; the company's codes stand in when it gave none."""
+        if self.project is not None and self.project.pkd:
+            return self.project.pkd
+        return self.pkd
 
 
 def _norm(value: str | None) -> str | None:
@@ -131,12 +203,24 @@ def project_facts(preferences: PreferencesIn) -> ProjectFacts:
         recovery_order_pending=preferences.recoveryOrderPending,
         tax_or_zus_arrears=preferences.taxOrZusArrears,
         sanctions_links=preferences.sanctionsLinks,
+        planned_start=_date(preferences.plannedStartDate),
+        teryt=preferences.projectTeryt or None,
+        pkd=(preferences.projectPkd,) if preferences.projectPkd else (),
+        cost_types=tuple(preferences.costTypes),
+        total_cost_pln=preferences.projectTotalCostPln,
+        rd_scope=preferences.rdScope or None,
+        trl=preferences.trl,
+        partners=preferences.partners or None,
+        research_partner=preferences.researchPartner,
+        specialisations=tuple(preferences.specialisations),
+        ris_fit=preferences.risFit,
     )
 
 
 def company_facts(profile: CompanyProfileOut, preferences: PreferencesIn | None = None) -> CompanyFacts:
     codes = [profile.pkdMain, *profile.pkd]
     pkd = tuple(dict.fromkeys(code.strip().upper() for code in codes if code and code.strip()))
+    farmer = preferences is not None and preferences.farmer == "YES"
     return CompanyFacts(
         size=profile.sizeCategory or None,
         voivodeship=_norm(profile.voivodeship),
@@ -145,4 +229,6 @@ def company_facts(profile: CompanyProfileOut, preferences: PreferencesIn | None 
         started_on=_date(profile.startedOn),
         has_linked_enterprises=profile.hasLinkedEnterprises,
         project=None if preferences is None else project_facts(preferences),
+        seat_teryt=profile.seatTeryt or None,
+        applicant_types=applicant_types(farmer),
     )

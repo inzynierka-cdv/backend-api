@@ -31,6 +31,8 @@ class UserDetails(Base):
     activity_profiles: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     started_on: Mapped[str | None] = mapped_column(String(10))
+    # TERYT code of the seat's municipality (TERC, 7 digits), picked in the form; '' when not given
+    seat_teryt: Mapped[str] = mapped_column(String(7), nullable=False, default="")
 
     employees: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
     turnover_eur: Mapped[float] = mapped_column(Numeric(16, 2), nullable=False)

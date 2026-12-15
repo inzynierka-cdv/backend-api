@@ -36,6 +36,13 @@ class Settings(BaseSettings):
     # (loader-api: python -m scripts.eval_extraction score); until then they warn like any model fact.
     document_facts_hard: bool = False
 
+    # "Podpowiedz z opisu": Gemini on Vertex AI reads the project's description and suggests the form's codes. Off by
+    # default because every call is billed; on GCP the VM's service account needs roles/aiplatform.user.
+    suggest_enabled: bool = False
+    vertex_project_id: str = ""
+    vertex_region: str = "global"
+    llm_model: str = "gemini-3.8-flash"
+
     cookie_name: str = "access_token"
     cookie_secure: bool = False  # na produkcji (HTTPS) ustaw True
 

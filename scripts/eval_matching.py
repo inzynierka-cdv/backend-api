@@ -50,7 +50,7 @@ YES, NO, UNSETTLED = "yes", "no", "?"
 TOP = 10
 # Excel with Polish regional settings opens a semicolon-separated file as columns
 DELIMITER = ";"
-_COMPANY_KEYS = {"size", "voivodeship", "pkd", "activity_profiles", "started_on", "has_linked_enterprises"}
+_COMPANY_KEYS = {"size", "voivodeship", "pkd", "activity_profiles", "started_on", "has_linked_enterprises", "seat_teryt"}
 
 
 @dataclass(frozen=True)
@@ -84,6 +84,7 @@ def _company(company: dict[str, Any], project: dict[str, Any] | None) -> Company
         activity_profiles=tuple(company.get("activity_profiles") or profiles_for_pkd(pkd)),
         started_on=date.fromisoformat(started) if started else None,
         has_linked_enterprises=company.get("has_linked_enterprises", False),
+        seat_teryt=company.get("seat_teryt"),
         project=None
         if project is None
         else ProjectFacts(**{key: tuple(value) if isinstance(value, list) else value for key, value in project.items()}),

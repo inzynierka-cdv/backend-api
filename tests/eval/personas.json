@@ -6,7 +6,8 @@
       "size": "MICRO",
       "voivodeship": "mazowieckie",
       "pkd": ["62.01.Z", "62.02.Z", "63.11.Z"],
-      "started_on": "2019-05-06"
+      "started_on": "2019-05-06",
+      "seat_teryt": "1465011"
     },
     "project": {
       "themes": ["DIGITALISATION", "R_AND_D"],
@@ -25,7 +26,8 @@
       "size": "MEDIUM",
       "voivodeship": "śląskie",
       "pkd": ["25.62.Z", "28.41.Z", "25.11.Z"],
-      "started_on": "2004-03-15"
+      "started_on": "2004-03-15",
+      "seat_teryt": "2466011"
     },
     "project": {
       "themes": ["INVESTMENT", "DIGITALISATION", "ENERGY_EFFICIENCY"],
@@ -63,7 +65,8 @@
       "size": "MICRO",
       "voivodeship": "małopolskie",
       "pkd": ["72.11.Z", "21.20.Z"],
-      "started_on": "2024-03-11"
+      "started_on": "2024-03-11",
+      "seat_teryt": "1261011"
     },
     "project": {
       "themes": ["R_AND_D", "STARTUP"],
@@ -82,7 +85,8 @@
       "size": "SMALL",
       "voivodeship": "pomorskie",
       "pkd": ["49.41.Z", "52.29.C", "52.10.B"],
-      "started_on": "2010-06-21"
+      "started_on": "2010-06-21",
+      "seat_teryt": "2261011"
     },
     "project": {
       "themes": ["ENERGY_EFFICIENCY", "RENEWABLES", "INVESTMENT"],

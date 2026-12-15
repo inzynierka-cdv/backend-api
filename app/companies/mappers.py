@@ -32,6 +32,20 @@ def _normalize_postal_code(value) -> str | None:
     return text or None
 
 
+def _name(value) -> str | None:
+    if not isinstance(value, str):
+        return None
+    return value.strip() or None
+
+
+def _terc(value) -> str | None:
+    """TERC code of a municipality with its kind (7 digits), as CEIDG gives it; anything else is dropped."""
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    return text if re.fullmatch(r"\d{7}", text) else None
+
+
 def _started_on(value) -> str | None:
     if not isinstance(value, str):
         return None
@@ -99,7 +113,9 @@ def map_krs_extract(extract: dict) -> dict:
 
     # wojewodztwo jest w danych siedziby, a nie w samym adresie
     seat = _dig(dzial1, "siedzibaIAdres", "siedziba", default={})
-    voivodeship = _normalize_voivodeship(seat.get("wojewodztwo") if isinstance(seat, dict) else None)
+    if not isinstance(seat, dict):
+        seat = {}
+    voivodeship = _normalize_voivodeship(seat.get("wojewodztwo"))
 
     return {
         "name": _dig(dzial1, "danePodmiotu", "nazwa"),
@@ -113,6 +129,9 @@ def map_krs_extract(extract: dict) -> dict:
             "postal_code": postal_code,
             "city": city,
             "voivodeship": voivodeship,
+            # Names only: KRS gives no TERYT code; the form looks the municipality up in the loader's TERYT
+            "county": _name(seat.get("powiat")),
+            "municipality": _name(seat.get("gmina")),
             "formatted": _format_address(street, house, apartment, postal_code, city),
         },
         "pkd": _map_pkd(extract),
@@ -182,6 +201,9 @@ def map_ceidg_firm(firm: dict) -> dict:
             "postal_code": postal_code,
             "city": city,
             "voivodeship": _normalize_voivodeship(raw_address.get("wojewodztwo")),
+            "county": _name(raw_address.get("powiat")),
+            "municipality": _name(raw_address.get("gmina")),
+            "teryt": _terc(raw_address.get("terc")),
             "formatted": _format_address(street, house, apartment, postal_code, city),
         },
         "pkd": _map_ceidg_pkd(firm),

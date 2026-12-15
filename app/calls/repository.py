@@ -7,6 +7,7 @@ matching engine only see `CallQuery` in and `CallFacts` out.
 
 import re
 from dataclasses import dataclass
+from datetime import date
 from typing import Protocol
 
 from app.matching.facts import CallFacts
@@ -47,6 +48,16 @@ class CallRepository(Protocol):
         """Of these ids, those whose call was merged into another, mapped to the id it answers under now."""
         ...
 
+    def teryt_units(self, q: str, levels: list[str], voivodeship: str | None, limit: int) -> list[dict]:
+        """TERYT units whose name starts with q (the loader's register): {code, name, kind_name, level, voivodeship,
+        county}."""
+        ...
+
+    def regional_aid(self, teryt: str, on: date) -> dict[str, float | None] | None:
+        """Maximum regional investment aid in a municipality on a day, in % by company size (micro, small, medium,
+        large; None: no regional aid there). None when the code is not a municipality the loader knows."""
+        ...
+
 
 def pkd_prefix(value: str) -> str:
     """'62.01' and '6201' mean the same code."""
@@ -71,9 +82,30 @@ def matches(call: CallFacts, query: CallQuery) -> bool:
 class InMemoryCallRepository:
     """For tests and local work without loader-api."""
 
-    def __init__(self, calls: list[CallFacts] | None = None, merged: dict[str, str] | None = None) -> None:
+    def __init__(
+        self,
+        calls: list[CallFacts] | None = None,
+        merged: dict[str, str] | None = None,
+        aid: dict[str, dict[str, float | None]] | None = None,
+        units: list[dict] | None = None,
+    ) -> None:
         self.calls = list(calls or [])
         self.merged = dict(merged or {})
+        self.aid = dict(aid or {})
+        self.units = list(units or [])
+
+    def teryt_units(self, q: str, levels: list[str], voivodeship: str | None, limit: int) -> list[dict]:
+        found = [
+            unit
+            for unit in self.units
+            if unit["name"].lower().startswith(q.strip().lower())
+            and (not levels or unit["level"] in levels)
+            and (not voivodeship or unit.get("voivodeship") == voivodeship.lower())
+        ]
+        return found[:limit]
+
+    def regional_aid(self, teryt: str, on: date) -> dict[str, float | None] | None:
+        return self.aid.get(teryt)
 
     def search(self, query: CallQuery) -> list[CallFacts]:
         return [call for call in self.calls if call.status != "closed" and matches(call, query)]

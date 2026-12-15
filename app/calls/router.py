@@ -1,4 +1,6 @@
+import logging
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import date
 from typing import Literal
 
@@ -6,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from app.calls.dependencies import get_call_repository
-from app.calls.repository import CallQuery, CallRepository
+from app.calls.repository import CallQuery, CallRepository, CallSourceUnavailable
 from app.companies.dependencies import get_profile_repo
 from app.companies.profile import CompanyProfileOut
 from app.core.config import settings
@@ -19,6 +21,7 @@ from app.users.dependencies import get_current_user
 from app.users.models import User
 
 router = APIRouter(prefix="/calls", tags=["Calls"])
+logger = logging.getLogger(__name__)
 
 
 class ReasonOut(BaseModel):
@@ -26,6 +29,22 @@ class ReasonOut(BaseModel):
     outcome: str
     strictness: str
     message: str
+    # The words of the call the answer rests on, as the loader's model quoted them, and the document they are in
+    evidence: str | None = None
+    documentUrl: str | None = None
+
+
+class AreaOut(BaseModel):
+    name: str
+    kind: str
+    # TERYT code prefixes the place covers; empty when the name did not resolve
+    units: list[str] = []
+
+
+class DocumentOut(BaseModel):
+    role: str
+    title: str | None
+    url: str
 
 
 class RuleOut(ReasonOut):
@@ -72,6 +91,17 @@ class CallDetailOut(CallOut):
     groups: list[str]
     sources: list[str]
     forSme: bool | None
+    # The official call number, when a source states it
+    callCode: str | None = None
+    # competitive | non_competitive | rolling
+    selectionMode: str | None = None
+    # Who may apply (beneficiary type codes) and what the money may be spent on (cost type codes)
+    beneficiaries: list[str] = []
+    costTypes: list[str] = []
+    # Places narrower than a voivodeship where the project must be
+    areas: list[AreaOut] = []
+    # The regulamin and criteria the pipeline read
+    documents: list[DocumentOut] = []
     # Every rule of the matching model; empty when the user has no company profile
     rules: list[RuleOut] = []
 
@@ -104,6 +134,8 @@ def _company(
     user: User = Depends(get_current_user),
     profiles=Depends(_optional(get_profile_repo)),
     preferences=Depends(_optional(get_preferences_repo)),
+    calls_repo: CallRepository = Depends(get_call_repository),
+    today: date = Depends(get_today),
 ) -> CompanyFacts | None:
     if profiles is None:
         return None
@@ -111,7 +143,21 @@ def _company(
     if profile is None:
         return None
     prefs: PreferencesIn | None = None if preferences is None else preferences.get(user.id)
-    return company_facts(profile, prefs)
+    company = company_facts(profile, prefs)
+    return replace(company, regional_aid_percent=_regional_aid(company, calls_repo, today))
+
+
+def _regional_aid(company: CompanyFacts, calls_repo: CallRepository, today: date) -> float | None:
+    """The aid map's ceiling where the project is, for the company's size; None when the loader cannot say."""
+    size = (company.size or "").lower()
+    if company.target_teryt is None or not size:
+        return None
+    try:
+        aid = calls_repo.regional_aid(company.target_teryt, today)
+    except CallSourceUnavailable:
+        logger.warning("Regional aid for %s is unavailable", company.target_teryt)
+        return None
+    return None if aid is None else aid.get(size)
 
 
 def _require(company: CompanyFacts | None) -> CompanyFacts:
@@ -133,7 +179,12 @@ def _fallback_eligibility(for_sme: bool | None) -> str:
 
 def _reason(result: RuleResult) -> ReasonOut:
     return ReasonOut(
-        code=result.code, outcome=str(result.outcome), strictness=result.strictness, message=result.message
+        code=result.code,
+        outcome=str(result.outcome),
+        strictness=result.strictness,
+        message=result.message,
+        evidence=result.evidence,
+        documentUrl=result.document_url,
     )
 
 
@@ -249,6 +300,12 @@ def call_detail(
         groups=list(call.groups),
         sources=list(call.sources),
         forSme=call.for_sme,
+        callCode=call.call_code,
+        selectionMode=call.selection_mode,
+        beneficiaries=list(call.beneficiaries),
+        costTypes=list(call.cost_types),
+        areas=[AreaOut(name=a.name, kind=a.kind, units=list(a.units)) for a in call.areas],
+        documents=[DocumentOut(role=d.role, title=d.title, url=d.url) for d in call.documents],
         rules=[] if match is None else _rules(match),
     )
 
