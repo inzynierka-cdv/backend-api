@@ -1,7 +1,7 @@
 import logging
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -63,6 +63,7 @@ class CallOut(BaseModel):
     # Total allocation of the call for all projects, in PLN; null when the source does not say
     budgetPln: float | None = None
     deadline: str
+    importedAt: datetime | None = None
     regions: list[str] | None
     pkd: list[str] | None
     url: str
@@ -199,6 +200,7 @@ def _call_out(call: CallFacts, match: MatchResult | None = None) -> CallOut:
         currency=call.currency,
         budgetPln=call.budget_pln,
         deadline=call.closes_at.isoformat() if call.closes_at else "",
+        importedAt=call.imported_at.astimezone(timezone.utc) if call.imported_at else None,
         regions=list(call.regions) or None,
         pkd=list(call.pkd) or None,
         url=call.url,

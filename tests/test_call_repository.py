@@ -1,5 +1,5 @@
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 import httpx
 import pytest
@@ -24,6 +24,7 @@ OFFER = {
     "status": "open",
     "opens_on": "2026-11-01",
     "closes_on": "2027-03-31",
+    "imported_at": "2026-11-03T06:15:00+01:00",
     "approximate_deadline": None,
     "support_form": "voucher",
     "amount_min": None,
@@ -70,6 +71,7 @@ class TestLoaderApiCallRepository:
         assert (call.budget_pln, call.amount_max, call.url) == (50_000_000.0, 10_000.0, "")
         assert call.regions == ("mazowieckie",) and call.groups == ("sme",)
         assert call.criteria == (Criterion("SIZE", "in", "micro", strictness="hard", confidence="column"),)
+        assert call.imported_at == datetime(2026, 11, 3, 6, 15, tzinfo=timezone(timedelta(hours=1)))
 
     def test_blank_filters_are_not_sent(self):
         seen: list[httpx.Request] = []
@@ -120,6 +122,11 @@ class TestLoaderApiCallRepository:
         bound = call()
         assert (bound.regions_confidence, bound.pkd_confidence) == ("document", "document")
         assert [(c.strictness, c.confidence) for c in bound.criteria] == [("hard", "document"), ("hard", "column")]
+
+    def test_offer_from_a_loader_without_the_import_time_has_none(self):
+        offer = {key: value for key, value in OFFER.items() if key != "imported_at"}
+        [call] = loader(lambda request: httpx.Response(200, json=[offer])).search(CallQuery())
+        assert call.imported_at is None
 
     def test_unknown_support_form_becomes_other(self):
         offer = {**OFFER, "support_form": None, "currency": "USD", "title": None}

@@ -1,5 +1,5 @@
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime, timezone
 
 import pytest
 
@@ -24,6 +24,7 @@ BASE = CallFacts(
     status="open",
     opens_at=date(2026, 11, 1),
     closes_at=date(2027, 3, 31),
+    imported_at=datetime(2026, 11, 3, 5, 15, tzinfo=timezone.utc),
     support_form="GRANT",
     amount_min=100_000,
     amount_max=200_000,
@@ -138,6 +139,11 @@ def test_response_is_stable(client, repos):
 def test_list_carries_the_total_budget(client, repos):
     body = client.get("/calls").json()["data"]
     assert {c["budgetPln"] for c in body} == {50_000_000}
+
+
+def test_list_and_detail_say_when_the_call_was_imported(client, repos):
+    assert {c["importedAt"] for c in client.get("/calls").json()["data"]} == {"2026-11-03T05:15:00Z"}
+    assert client.get("/calls/11").json()["importedAt"] == "2026-11-03T05:15:00Z"
 
 
 def test_detail_without_a_profile_has_no_rules(client, repos):

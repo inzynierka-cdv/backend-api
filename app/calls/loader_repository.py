@@ -1,7 +1,7 @@
 """CallRepository backed by loader-api (`GET /offers`, `GET /offers/{id}`, `GET /offers/aliases`), which serves the gold
 marts."""
 
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 import httpx
@@ -106,6 +106,10 @@ def _day(value: str | None) -> date | None:
     return date.fromisoformat(value) if value else None
 
 
+def _moment(value: str | None) -> datetime | None:
+    return datetime.fromisoformat(value) if value else None
+
+
 def _texts(value: list[Any] | None) -> tuple[str, ...]:
     return tuple(str(item) for item in value or () if item)
 
@@ -165,6 +169,7 @@ def call_from_offer(offer: dict[str, Any]) -> CallFacts:
         status=offer.get("status") or "unknown",
         opens_at=_day(offer.get("opens_on")),
         closes_at=_day(offer.get("closes_on")),
+        imported_at=_moment(offer.get("imported_at")),
         approximate_deadline=bool(offer.get("approximate_deadline")),
         support_form=support_form if support_form in SUPPORT_FORMS else "OTHER",
         amount_min=_money(offer.get("amount_min")),
