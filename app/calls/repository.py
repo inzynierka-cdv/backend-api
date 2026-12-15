@@ -53,6 +53,10 @@ class CallRepository(Protocol):
         county}."""
         ...
 
+    def teryt_unit(self, code: str) -> dict | None:
+        """One TERYT unit in force by its code, with the keys of teryt_units; None when there is no such unit."""
+        ...
+
     def regional_aid(self, teryt: str, on: date) -> dict[str, float | None] | None:
         """Maximum regional investment aid in a municipality on a day, in % by company size (micro, small, medium,
         large; None: no regional aid there). None when the code is not a municipality the loader knows."""
@@ -103,6 +107,9 @@ class InMemoryCallRepository:
             and (not voivodeship or unit.get("voivodeship") == voivodeship.lower())
         ]
         return found[:limit]
+
+    def teryt_unit(self, code: str) -> dict | None:
+        return next((unit for unit in self.units if unit["code"] == code), None)
 
     def regional_aid(self, teryt: str, on: date) -> dict[str, float | None] | None:
         return self.aid.get(teryt)

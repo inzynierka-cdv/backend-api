@@ -100,6 +100,16 @@ class TestOfferFields:
         assert [r.url.path for r in seen] == ["/dictionaries/teryt/1261011", "/dictionaries/teryt/1465011"]
         assert seen[0].url.params["on"] == "2026-12-15"
 
+    def test_one_teryt_unit_is_read_by_its_code(self):
+        def handler(request):
+            if request.url.path == "/dictionaries/teryt/1261011":
+                unit = {"code": "1261011", "name": "Kraków", "level": "municipality", "aid": None}
+                return httpx.Response(200, json=unit)
+            return httpx.Response(404)
+
+        assert loader(handler).teryt_unit("1261011")["name"] == "Kraków"
+        assert loader(handler).teryt_unit("1465011") is None
+
     def test_teryt_search_is_passed_on(self):
         seen: list[httpx.Request] = []
 
@@ -259,6 +269,9 @@ class TestDictionaries:
         found = client.get("/dictionaries/teryt", params={"q": "krak"}).json()
         assert [unit["code"] for unit in found] == ["1261011"]  # gminy and their parts by default
         assert found[0]["kindName"] == "gmina miejska"
+        assert client.get("/dictionaries/teryt/1261011").json()["name"] == "Kraków"
+        assert client.get("/dictionaries/teryt/1465011").status_code == 404
+        assert client.get("/dictionaries/teryt/12x").status_code == 422
         assert len(client.get("/dictionaries/specialisations").json()) == len(SPECIALISATIONS) == 13
         assert [c["code"] for c in client.get("/dictionaries/cost-types").json()] == list(COST_TYPES)
 

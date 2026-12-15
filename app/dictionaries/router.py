@@ -3,7 +3,7 @@ specialisations and the cost types. The last two are the backend's copies (app.m
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel
 
 from app.calls.dependencies import get_call_repository
@@ -26,6 +26,17 @@ class TerytUnitOut(BaseModel):
     county: str | None
 
 
+def _unit_out(unit: dict) -> TerytUnitOut:
+    return TerytUnitOut(
+        code=unit["code"],
+        name=unit["name"],
+        kindName=unit.get("kind_name"),
+        level=unit["level"],
+        voivodeship=unit.get("voivodeship"),
+        county=unit.get("county"),
+    )
+
+
 class CodeOut(BaseModel):
     code: str
     name: str
@@ -40,17 +51,19 @@ def teryt(
     calls_repo: CallRepository = Depends(get_call_repository),
 ) -> list[TerytUnitOut]:
     units = calls_repo.teryt_units(q.strip(), list(level), voivodeship, limit)
-    return [
-        TerytUnitOut(
-            code=unit["code"],
-            name=unit["name"],
-            kindName=unit.get("kind_name"),
-            level=unit["level"],
-            voivodeship=unit.get("voivodeship"),
-            county=unit.get("county"),
-        )
-        for unit in units
-    ]
+    return [_unit_out(unit) for unit in units]
+
+
+@router.get("/teryt/{code}", response_model=TerytUnitOut)
+def teryt_unit(
+    code: str = Path(pattern=r"^\d{2}(\d{2}(\d{3})?)?$", description="Kod TERC: województwo, powiat albo gmina"),
+    calls_repo: CallRepository = Depends(get_call_repository),
+) -> TerytUnitOut:
+    """The unit a saved code stands for, so a form can show its name."""
+    unit = calls_repo.teryt_unit(code)
+    if unit is None:
+        raise HTTPException(status_code=404, detail="Nie ma takiej jednostki TERYT")
+    return _unit_out(unit)
 
 
 @router.get("/specialisations", response_model=list[CodeOut])

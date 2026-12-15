@@ -72,6 +72,10 @@ class LoaderApiCallRepository:
             params["voivodeship"] = voivodeship
         return list(self._get("/dictionaries/teryt", params))
 
+    def teryt_unit(self, code: str) -> dict[str, Any] | None:
+        unit = self._get(f"/dictionaries/teryt/{code}", {}, missing_ok=True)
+        return None if unit is None else dict(unit)
+
     def regional_aid(self, teryt: str, on: date) -> dict[str, float | None] | None:
         # The aid map changes on fixed days: one answer per municipality and day is enough
         key = (teryt, on)
