@@ -33,7 +33,8 @@ class RuleOut(ReasonOut):
 
 
 AiField = Literal[
-    "institution", "supportForm", "budgetPln", "amount", "regions", "pkd", "activityProfiles", "themes", "groups"
+    "institution", "supportForm", "budgetPln", "amount", "regions", "pkd", "activityProfiles", "themes", "groups",
+    "beneficiaries", "costTypes", "areas",
 ]
 # The loader's field names; 'amount' covers amountMin, amountMax and currency
 _AI_FIELDS: dict[str, AiField] = {
@@ -46,6 +47,9 @@ _AI_FIELDS: dict[str, AiField] = {
     "activity_profiles": "activityProfiles",
     "themes": "themes",
     "groups": "groups",
+    "beneficiaries": "beneficiaries",
+    "cost_types": "costTypes",
+    "areas": "areas",
 }
 
 
@@ -68,9 +72,9 @@ class CallOut(BaseModel):
     # Present when the user has a company profile; null means the list is not personalised
     score: int | None = None
     reasons: list[ReasonOut] = []
-    # Fields whose value AI extracted from the call's text: 'llm' read it there, 'inferred' guessed it from the
-    # description. A field missing here came from the source itself.
-    aiFields: dict[AiField, Literal["llm", "inferred"]] = {}
+    # Fields whose value AI extracted: 'document' quoted it from the regulamin or the criteria, 'llm' read it in the
+    # call's text, 'inferred' guessed it from the description. A field missing here came from the source itself.
+    aiFields: dict[AiField, Literal["document", "llm", "inferred"]] = {}
 
 
 class CallDetailOut(CallOut):

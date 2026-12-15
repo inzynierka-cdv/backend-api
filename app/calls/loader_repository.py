@@ -10,8 +10,9 @@ from app.matching.facts import CallFacts, Criterion
 
 # Only the codes a rule reads. The rest (DEADLINE, REGION, AMOUNT...) already sit in the offer columns.
 CRITERIA_CODES = ("SIZE", "GROUP", "OWN_CONTRIBUTION")
-# What ai_fields may say about a field: read by the model from the text, or guessed from it
-AI_KINDS = ("llm", "inferred")
+# What ai_fields may say about a field: quoted by the model from the regulamin or the criteria ('document'), read
+# from the call's text ('llm'), or guessed from it ('inferred')
+AI_KINDS = ("document", "llm", "inferred")
 
 
 class LoaderApiCallRepository:
