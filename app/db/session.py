@@ -6,6 +6,22 @@ from app.core.config import settings
 _sessions: sessionmaker | None = None
 _ready = False
 
+# Columns user_preferences got after it was first created (the app has no migrations: create_all skips a table that
+# exists). Each has a default, so rows saved before keep loading.
+_PREFERENCE_COLUMNS = (
+    "project_teryt VARCHAR(7) NOT NULL DEFAULT ''",
+    "project_pkd VARCHAR(10) NOT NULL DEFAULT ''",
+    "cost_types JSON NOT NULL DEFAULT '[]'",
+    "project_total_cost_pln NUMERIC(16, 2)",
+    "rd_scope VARCHAR(20) NOT NULL DEFAULT ''",
+    "trl INTEGER",
+    "partners VARCHAR(20) NOT NULL DEFAULT ''",
+    "research_partner VARCHAR(10) NOT NULL DEFAULT 'UNKNOWN'",
+    "specialisations JSON NOT NULL DEFAULT '[]'",
+    "ris_fit VARCHAR(10) NOT NULL DEFAULT 'UNKNOWN'",
+    "farmer VARCHAR(10) NOT NULL DEFAULT 'UNKNOWN'",
+)
+
 
 def get_sessionmaker() -> sessionmaker | None:
     """One engine for the app database. None when DATABASE_URL is not set."""
@@ -33,7 +49,13 @@ def get_sessionmaker() -> sessionmaker | None:
         connection.exec_driver_sql(
             "ALTER TABLE user_details ADD COLUMN IF NOT EXISTS activity_profiles JSON NOT NULL DEFAULT '[]'"
         )
+        connection.exec_driver_sql(
+            "ALTER TABLE user_details ADD COLUMN IF NOT EXISTS seat_teryt VARCHAR(7) NOT NULL DEFAULT ''"
+        )
     UserPreferences.__table__.create(bind=engine, checkfirst=True)
+    with engine.begin() as connection:
+        for column in _PREFERENCE_COLUMNS:
+            connection.exec_driver_sql(f"ALTER TABLE user_preferences ADD COLUMN IF NOT EXISTS {column}")
     ShortlistItem.__table__.create(bind=engine, checkfirst=True)
     _sessions = sessionmaker(bind=engine, expire_on_commit=False)
     return _sessions

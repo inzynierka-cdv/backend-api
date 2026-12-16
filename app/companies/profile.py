@@ -36,6 +36,8 @@ class CompanyProfileIn(BaseModel):
     sources: list[str] = []
     fetchedAt: datetime | None = None
     startedOn: str = ""
+    # TERYT code of the seat's municipality (TERC, 7 digits with the kind of unit); the default place of the project
+    seatTeryt: str = Field(default="", pattern=r"^(\d{7})?$")
     employees: float = Field(ge=0)
     turnoverEur: float = Field(ge=0)
     balanceSheetEur: float = Field(ge=0)
@@ -91,6 +93,7 @@ def to_profile(row: UserDetails) -> CompanyProfileOut:
         sources=list(row.sources or []),
         fetchedAt=row.fetched_at,
         startedOn=row.started_on or "",
+        seatTeryt=row.seat_teryt or "",
         employees=_number(row.employees),
         turnoverEur=_number(row.turnover_eur),
         balanceSheetEur=_number(row.balance_sheet_eur),
@@ -120,6 +123,7 @@ def apply_profile(row: UserDetails, data: CompanyProfileIn) -> None:
     row.sources = list(data.sources)
     row.fetched_at = data.fetchedAt
     row.started_on = data.startedOn or None
+    row.seat_teryt = data.seatTeryt
     row.employees = data.employees
     row.turnover_eur = data.turnoverEur
     row.balance_sheet_eur = data.balanceSheetEur

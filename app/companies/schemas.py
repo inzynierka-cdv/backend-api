@@ -12,6 +12,10 @@ class Address(BaseModel):
     postal_code: str | None = None
     city: str | None = None
     voivodeship: str | None = None
+    county: str | None = None
+    municipality: str | None = None
+    # TERC code of the municipality with its kind, when the registry gives one (CEIDG)
+    teryt: str | None = None
     formatted: str | None = None
 
 

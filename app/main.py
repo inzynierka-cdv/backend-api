@@ -9,8 +9,10 @@ from app.calls.repository import CallSourceUnavailable
 from app.calls.router import router as calls_router
 from app.companies.router import router as companies_router
 from app.core.config import settings
+from app.dictionaries.router import router as dictionaries_router
 from app.preferences.router import router as preferences_router
 from app.shortlist.router import router as shortlist_router
+from app.suggest.router import router as suggest_router
 from app.users.router import router as users_router
 
 
@@ -27,6 +29,8 @@ app.include_router(companies_router)
 app.include_router(calls_router)
 app.include_router(preferences_router)
 app.include_router(shortlist_router)
+app.include_router(dictionaries_router)
+app.include_router(suggest_router)
 
 app.add_middleware(
     CORSMiddleware,

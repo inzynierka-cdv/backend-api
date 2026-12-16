@@ -26,6 +26,18 @@ pip install -r requirements-dev.txt
 python -m pytest tests
 ```
 
+## Ewaluacja matchingu
+
+```bash
+python -m scripts.eval_matching snapshot http://localhost:8000 tests/eval/offers_snapshot.json   # zrzut GET /offers z loader-api
+python -m scripts.eval_matching candidates tests/eval/offers_snapshot.json tests/eval/match_labels.csv
+python -m scripts.eval_matching score tests/eval/offers_snapshot.json tests/eval/match_labels.csv
+```
+
+- `candidates` wybiera nabory do oceny dla każdej z firm w `tests/eval/personas.json`: top 10 i próbkę każdego werdyktu, bez werdyktu matchera.
+- W pliku CSV (separator `;`) wpisujesz `eligible` (`yes`, `no` albo `?`) i `fits` (`yes` albo `no`).
+- `score` liczy macierz pomyłek, fałszywe wykluczenia, precision@10 i odsetek ofert z nieznaną wielkością lub regionem.
+
 ## Endpointy
 
 | Prefiks | Co |
@@ -33,7 +45,7 @@ python -m pytest tests
 | `/users` | rejestracja, logowanie (hasło, Google), wylogowanie, `/me` (szczegóły w [README google-outh.md](README%20google-outh.md)) |
 | `/companies` | `GET /lookup` (NIP/REGON/KRS w rejestrach), `GET/PUT/DELETE /me` |
 | `/preferences` | `GET/PUT /me` – opis projektu i kryteria |
-| `/shortlist` | zapisane nabory |
+| `/shortlist` | zapisane nabory; nabór scalony z innym (ten sam nabór z dwóch źródeł) wraca pod nowym id |
 | `/calls` | lista naborów z dopasowaniem, `/matches`, `/{id}`, `/{id}/match` |
 | `/health` | healthcheck |
 
