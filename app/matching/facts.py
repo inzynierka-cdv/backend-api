@@ -1,7 +1,7 @@
 """Plain, immutable inputs of the matching model. No I/O here: the rules see only these objects."""
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 
 from app.companies.activity import profiles_for_pkd
 from app.companies.profile import CompanyProfileOut
@@ -59,6 +59,7 @@ class CallFacts:
     status: str = "unknown"  # announced | open | closed | unknown, computed from the dates in gold
     opens_at: date | None = None
     closes_at: date | None = None
+    imported_at: datetime | None = None
     approximate_deadline: bool = False
     support_form: str = "OTHER"  # GRANT | LUMP_SUM | CASCADE_GRANT | LOAN | VOUCHER | OTHER
     # Funding per project (one company), in `currency`
