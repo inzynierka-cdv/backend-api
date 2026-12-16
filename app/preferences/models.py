@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, Numeric, String, Uuid, func
+from sqlalchemy import JSON, DateTime, Integer, Numeric, String, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -29,6 +29,18 @@ class UserPreferences(Base):
     recovery_order_pending: Mapped[str] = mapped_column(String(10), nullable=False)
     tax_or_zus_arrears: Mapped[str] = mapped_column(String(10), nullable=False)
     sanctions_links: Mapped[str] = mapped_column(String(10), nullable=False)
+    # Added later: app.db.session adds them to an existing table
+    project_teryt: Mapped[str] = mapped_column(String(7), nullable=False, default="")
+    project_pkd: Mapped[str] = mapped_column(String(10), nullable=False, default="")
+    cost_types: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    project_total_cost_pln: Mapped[float | None] = mapped_column(Numeric(16, 2))
+    rd_scope: Mapped[str] = mapped_column(String(20), nullable=False, default="")
+    trl: Mapped[int | None] = mapped_column(Integer)
+    partners: Mapped[str] = mapped_column(String(20), nullable=False, default="")
+    research_partner: Mapped[str] = mapped_column(String(10), nullable=False, default="UNKNOWN")
+    specialisations: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    ris_fit: Mapped[str] = mapped_column(String(10), nullable=False, default="UNKNOWN")
+    farmer: Mapped[str] = mapped_column(String(10), nullable=False, default="UNKNOWN")
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

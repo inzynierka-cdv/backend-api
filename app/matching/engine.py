@@ -7,7 +7,7 @@ Two separate answers per call:
 """
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 from app.matching.facts import CallFacts, CompanyFacts
@@ -18,7 +18,10 @@ MAYBE = "MAYBE"
 NOT_ELIGIBLE = "NOT_ELIGIBLE"
 
 # Rules whose UNKNOWN keeps a call from being ELIGIBLE: without them we cannot say the company may apply.
-KEY_RULES = ("SIZE", "REGION")
+# AUDIENCE answers only when the call lists its applicants, so its UNKNOWN means "only types a company may be".
+KEY_RULES = ("AUDIENCE", "SIZE", "REGION")
+# The key questions every call is asked: how much of them we could answer is the CONFIDENCE fit
+CONFIDENCE_RULES = ("SIZE", "REGION")
 
 # Relevance weights. Only rules that returned a fit take part; the rest of the weight is spread over them.
 WEIGHTS: dict[str, float] = {
@@ -26,6 +29,7 @@ WEIGHTS: dict[str, float] = {
     "ACTIVITY": 20,
     "SUPPORT_FORM": 15,
     "AMOUNT": 15,
+    "COST_TYPE": 15,
     "REGION": 10,
     "DEADLINE": 10,
     "CONFIDENCE": 15,
@@ -39,18 +43,30 @@ LLM_SIZE_PENALTY = 0.1
 
 CODE_ORDER = (
     "STATUS",
+    "AUDIENCE",
+    "SELECTION",
     "SIZE",
     "REGION",
+    "AREA",
     "PKD",
     "ACTIVITY",
     "GROUP",
+    "COMPANY_AGE",
+    "FISCAL_YEARS",
+    "PROJECT_VALUE",
+    "CONSORTIUM",
+    "RD",
+    "SPECIALISATION",
     "EXCLUSIONS",
     "INCENTIVE",
     "DE_MINIMIS",
     "OWN_CONTRIBUTION",
+    "PROJECT_END",
     "THEME",
+    "COST_TYPE",
     "SUPPORT_FORM",
     "AMOUNT",
+    "FUNDING",
     "DEADLINE",
 )
 
@@ -89,8 +105,8 @@ def verdict(results: Iterable[RuleResult]) -> str:
 def confidence_fit(call: CallFacts, results: Iterable[RuleResult]) -> float:
     """Share of the key questions we could actually answer, lowered when the size was not stated outright."""
     by_code = {r.code: r for r in results}
-    answered = sum(1 for code in KEY_RULES if code in by_code and by_code[code].outcome != Outcome.UNKNOWN)
-    fit = answered / len(KEY_RULES)
+    answered = sum(1 for code in CONFIDENCE_RULES if code in by_code and by_code[code].outcome != Outcome.UNKNOWN)
+    fit = answered / len(CONFIDENCE_RULES)
     size_confidences = {c.confidence for c in call.criteria_for("SIZE")}
     if size_confidences == {LLM}:
         # gold keeps one confidence per code: these sizes come from the model, whatever the SME flag says
@@ -126,6 +142,32 @@ def ordered_reasons(results: Iterable[RuleResult]) -> tuple[RuleResult, ...]:
     )
 
 
+# The criteria each rule reads: a rule's answer shows the quote behind the first of them that has one
+EVIDENCE_CODES: dict[str, tuple[str, ...]] = {
+    "SIZE": ("SIZE",),
+    "SELECTION": ("DESIGNATED_APPLICANT",),
+    "COMPANY_AGE": ("COMPANY_AGE",),
+    "FISCAL_YEARS": ("FISCAL_YEARS",),
+    "PROJECT_VALUE": ("PROJECT_VALUE",),
+    "CONSORTIUM": ("CONSORTIUM", "CONSORTIUM_PARTNER"),
+    "RD": ("RD",),
+    "SPECIALISATION": ("SPECIALISATION",),
+    "INCENTIVE": ("PROJECT_START",),
+    "DE_MINIMIS": ("AID_BASIS",),
+    "OWN_CONTRIBUTION": ("OWN_CONTRIBUTION",),
+    "PROJECT_END": ("PROJECT_END",),
+    "FUNDING": ("AID_INTENSITY_SIZE", "AID_INTENSITY"),
+}
+
+
+def with_evidence(call: CallFacts, result: RuleResult) -> RuleResult:
+    for code in EVIDENCE_CODES.get(result.code, ()):
+        for criterion in call.criteria_for(code):
+            if criterion.evidence:
+                return replace(result, evidence=criterion.evidence, document_url=criterion.document_url)
+    return result
+
+
 def evaluate(
     company: CompanyFacts,
     call: CallFacts,
@@ -133,7 +175,11 @@ def evaluate(
     eur_pln_rate: float,
     rules: tuple[Rule, ...] = RULES,
 ) -> MatchResult:
-    results = [result for rule in rules if (result := rule(company, call, today, eur_pln_rate)) is not None]
+    results = [
+        with_evidence(call, result)
+        for rule in rules
+        if (result := rule(company, call, today, eur_pln_rate)) is not None
+    ]
     eligibility = verdict(results)
     return MatchResult(
         call=call,

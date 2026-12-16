@@ -35,6 +35,14 @@ def apply_update(row: ShortlistItem, update: ShortlistUpdate) -> None:
     row.updated_at = datetime.now(timezone.utc)
 
 
+def merge_into(kept: ShortlistItem, merged: ShortlistItem) -> None:
+    """One call saved twice under two ids: the later change wins the status, and a star on either stays."""
+    if merged.updated_at > kept.updated_at:
+        kept.status = merged.status
+        kept.updated_at = merged.updated_at
+    kept.starred = kept.starred or merged.starred
+
+
 class MemoryShortlistRepository:
     def __init__(self) -> None:
         self._rows: dict[tuple[uuid.UUID, str], ShortlistItem] = {}
@@ -60,6 +68,18 @@ class MemoryShortlistRepository:
 
     def remove(self, user_id: uuid.UUID, call_id: str) -> None:
         self._rows.pop((user_id, call_id), None)
+
+    def rename(self, user_id: uuid.UUID, new_ids: dict[str, str]) -> None:
+        for old_id, new_id in new_ids.items():
+            row = self._rows.pop((user_id, old_id), None)
+            if row is None:
+                continue
+            kept = self._rows.get((user_id, new_id))
+            if kept is None:
+                row.call_id = new_id
+                self._rows[(user_id, new_id)] = row
+            else:
+                merge_into(kept, row)
 
 
 class SqlShortlistRepository:
@@ -98,4 +118,29 @@ class SqlShortlistRepository:
                 ShortlistItem.user_id == user_id,
                 ShortlistItem.call_id == call_id,
             ).delete()
+            session.commit()
+
+    def rename(self, user_id: uuid.UUID, new_ids: dict[str, str]) -> None:
+        """Saved calls that now answer under another id move to it; a call saved under both keeps one row."""
+        with self._sessions() as session:
+            rows = (
+                session.query(ShortlistItem)
+                .filter(
+                    ShortlistItem.user_id == user_id,
+                    ShortlistItem.call_id.in_([*new_ids, *new_ids.values()]),
+                )
+                .all()
+            )
+            by_call = {row.call_id: row for row in rows}
+            for old_id, new_id in new_ids.items():
+                row = by_call.pop(old_id, None)
+                if row is None:
+                    continue
+                kept = by_call.get(new_id)
+                if kept is None:
+                    row.call_id = new_id
+                    by_call[new_id] = row
+                else:
+                    merge_into(kept, row)
+                    session.delete(row)
             session.commit()

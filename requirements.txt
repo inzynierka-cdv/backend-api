@@ -9,3 +9,5 @@ pyjwt>=2.9
 httpx
 google-auth
 requests
+# Only for POST /preferences/suggest (SUGGEST_ENABLED); imported lazily
+google-genai==3.8.0

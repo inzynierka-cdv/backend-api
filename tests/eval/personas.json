@@ -1,0 +1,120 @@
+[
+  {
+    "id": "mikro-it-mazowieckie",
+    "description": "Software house z Warszawy, 6 osób, działa od 2019. Chce zbudować platformę SaaS z modułem AI dla logistyki.",
+    "company": {
+      "size": "MICRO",
+      "voivodeship": "mazowieckie",
+      "pkd": ["62.01.Z", "62.02.Z", "63.11.Z"],
+      "started_on": "2019-05-06",
+      "seat_teryt": "1465011"
+    },
+    "project": {
+      "themes": ["DIGITALISATION", "R_AND_D"],
+      "voivodeship": "mazowieckie",
+      "amount_min_pln": 200000,
+      "amount_max_pln": 1000000,
+      "support_forms": ["GRANT", "LUMP_SUM", "VOUCHER"],
+      "already_started": "NO",
+      "own_contribution_percent": 30
+    }
+  },
+  {
+    "id": "srednia-produkcja-slaskie",
+    "description": "Zakład obróbki metali z Gliwic, 140 osób, działa od 2004. Chce zrobotyzować linię produkcyjną i obniżyć zużycie energii.",
+    "company": {
+      "size": "MEDIUM",
+      "voivodeship": "śląskie",
+      "pkd": ["25.62.Z", "28.41.Z", "25.11.Z"],
+      "started_on": "2004-03-15",
+      "seat_teryt": "2466011"
+    },
+    "project": {
+      "themes": ["INVESTMENT", "DIGITALISATION", "ENERGY_EFFICIENCY"],
+      "voivodeship": "śląskie",
+      "amount_min_pln": 2000000,
+      "amount_max_pln": 10000000,
+      "support_forms": ["GRANT", "LOAN"],
+      "already_started": "NO",
+      "own_contribution_percent": 50
+    }
+  },
+  {
+    "id": "mala-spozywcza-lubelskie",
+    "description": "Piekarnia przemysłowa spod Lublina, 32 osoby, działa od 2012. Chce postawić nową halę produkcyjną z fotowoltaiką.",
+    "company": {
+      "size": "SMALL",
+      "voivodeship": "lubelskie",
+      "pkd": ["10.71.Z", "10.72.Z", "47.24.Z"],
+      "started_on": "2012-09-01"
+    },
+    "project": {
+      "themes": ["INVESTMENT", "RENEWABLES", "ENERGY_EFFICIENCY"],
+      "voivodeship": "lubelskie",
+      "amount_min_pln": 500000,
+      "amount_max_pln": 3000000,
+      "support_forms": ["GRANT", "LOAN"],
+      "already_started": "NO",
+      "own_contribution_percent": 40
+    }
+  },
+  {
+    "id": "startup-br-malopolskie",
+    "description": "Spółka biotechnologiczna z Krakowa, 4 osoby, założona w 2024. Prowadzi prace B+R nad testem diagnostycznym.",
+    "company": {
+      "size": "MICRO",
+      "voivodeship": "małopolskie",
+      "pkd": ["72.11.Z", "21.20.Z"],
+      "started_on": "2024-03-11",
+      "seat_teryt": "1261011"
+    },
+    "project": {
+      "themes": ["R_AND_D", "STARTUP"],
+      "voivodeship": "małopolskie",
+      "amount_min_pln": 1000000,
+      "amount_max_pln": 5000000,
+      "support_forms": ["GRANT", "LUMP_SUM"],
+      "already_started": "NO",
+      "own_contribution_percent": 20
+    }
+  },
+  {
+    "id": "transport-pomorskie",
+    "description": "Firma transportowa z Gdańska, 45 osób, działa od 2010. Chce wymienić flotę na niskoemisyjną i postawić magazyn z fotowoltaiką.",
+    "company": {
+      "size": "SMALL",
+      "voivodeship": "pomorskie",
+      "pkd": ["49.41.Z", "52.29.C", "52.10.B"],
+      "started_on": "2010-06-21",
+      "seat_teryt": "2261011"
+    },
+    "project": {
+      "themes": ["ENERGY_EFFICIENCY", "RENEWABLES", "INVESTMENT"],
+      "voivodeship": "pomorskie",
+      "amount_min_pln": 1000000,
+      "amount_max_pln": 4000000,
+      "support_forms": ["LOAN", "GRANT"],
+      "already_started": "NO",
+      "own_contribution_percent": 40
+    }
+  },
+  {
+    "id": "rolna-podkarpackie",
+    "description": "Gospodarstwo warzywnicze prowadzone jako firma pod Rzeszowem, 3 osoby, działa od 2015. Chce zbudować chłodnię i linię do mrożenia warzyw.",
+    "company": {
+      "size": "MICRO",
+      "voivodeship": "podkarpackie",
+      "pkd": ["01.13.Z", "10.39.Z"],
+      "started_on": "2015-04-01"
+    },
+    "project": {
+      "themes": ["INVESTMENT", "ENERGY_EFFICIENCY"],
+      "voivodeship": "podkarpackie",
+      "amount_min_pln": 300000,
+      "amount_max_pln": 1500000,
+      "support_forms": ["GRANT"],
+      "already_started": "NO",
+      "own_contribution_percent": 50
+    }
+  }
+]
