@@ -1,4 +1,5 @@
 import logging
+import os
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,6 +16,13 @@ from app.shortlist.router import router as shortlist_router
 from app.suggest.router import router as suggest_router
 from app.users.router import router as users_router
 
+
+# Bez tego wpisy INFO z loggerow aplikacji (routery) znikaja, a WARNING+ idzie bez czasu i nazwy loggera: uvicorn
+# konfiguruje tylko swoje loggery. Logi ida na stdout kontenera, a z niego do Cloud Logging (sterownik gcplogs w repo deploy).
+logging.basicConfig(
+    level=os.getenv("LOG_LEVEL", "INFO"),
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
 
 app = FastAPI(title=settings.app_name)
 logger = logging.getLogger(__name__)
