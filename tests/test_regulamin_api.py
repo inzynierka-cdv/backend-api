@@ -124,6 +124,15 @@ class TestOfferFields:
         )
 
 
+class TestInMemoryTerytSearch:
+    def test_names_are_matched_as_people_type_them(self):
+        units = [{"code": "1261011", "name": "Kraków", "level": "municipality", "voivodeship": "małopolskie"}]
+        repo = InMemoryCallRepository(units=units)
+        for typed in ("Krak", "krakow", "KRAKÓW", "Gmina Krakow", "miasto Kraków"):
+            assert [u["code"] for u in repo.teryt_units(typed, ["municipality"], None, 10)] == ["1261011"], typed
+        assert repo.teryt_units("Gdansk", [], None, 10) == []
+
+
 class TestPreferences:
     def test_new_fields_are_optional(self):
         assert PreferencesIn(**PREFERENCES).projectTeryt == ""
