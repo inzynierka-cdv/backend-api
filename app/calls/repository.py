@@ -63,6 +63,16 @@ class CallRepository(Protocol):
         ...
 
 
+_POLISH_TO_ASCII = str.maketrans("ąćęłńóśźż", "acelnoszz")
+
+
+def fold(value: str) -> str:
+    """A place name as people type it: lower case, no Polish diacritics, no leading 'gmina' or 'miasto' (loader-api
+    matches the register the same way)."""
+    name = re.sub(r"^(?:gmina|gm\.|miasto|m\.)\s+(?=\S)", "", value.strip(), flags=re.IGNORECASE)
+    return name.lower().translate(_POLISH_TO_ASCII)
+
+
 def pkd_prefix(value: str) -> str:
     """'62.01' and '6201' mean the same code."""
     return re.sub(r"[^0-9A-Z]", "", value.upper())
@@ -102,7 +112,7 @@ class InMemoryCallRepository:
         found = [
             unit
             for unit in self.units
-            if unit["name"].lower().startswith(q.strip().lower())
+            if fold(unit["name"]).startswith(fold(q))
             and (not levels or unit["level"] in levels)
             and (not voivodeship or unit.get("voivodeship") == voivodeship.lower())
         ]
